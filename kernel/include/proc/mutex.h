@@ -11,6 +11,7 @@
 
 /** Mutex synchronization primitive. */
 typedef struct {
+    thread_t* owner;
     bool locked;
 } mutex_t;
 

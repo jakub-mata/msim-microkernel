@@ -4,7 +4,9 @@
 #ifndef _PROC_THREAD_H
 #define _PROC_THREAD_H
 
+#include <adt/list.h>
 #include <errno.h>
+#include <proc/context.h>
 #include <types.h>
 
 /** Thread stack size.
@@ -17,6 +19,8 @@
 /** Max length of a thread name (excluding the terminating zero). */
 #define THREAD_NAME_MAX_LENGTH 31
 
+/** Thread entry function (similar to pthreads).*/
+
 /* Forward declaration to prevent cyclic header inclusions. */
 typedef struct as as_t;
 
@@ -26,9 +30,29 @@ typedef void* (*thread_entry_func_t)(void*);
 /** Information about any existing thread. */
 typedef struct thread thread_t;
 
+typedef enum {
+    THREAD_STATE_READY,
+    THREAD_STATE_RUNNING,
+    THREAD_STATE_WAITING,
+    THREAD_STATE_FINISHED,
+    THREAD_STATE_KILLED
+} thread_state_t;
+
 struct thread {
     char name[THREAD_NAME_MAX_LENGTH + 1];
     thread_entry_func_t entry_func;
+    void* data;
+    uintptr_t stack;
+    context_t context;
+    link_t waiting_queue;
+    link_t sem_queue;
+    thread_state_t state;
+    as_t* as;
+    void* retval;
+    bool is_joined;
+    bool on_heap;
+    bool in_syscall;
+    bool syscall_failed;
 };
 
 void threads_init(void);

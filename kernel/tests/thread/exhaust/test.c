@@ -12,6 +12,7 @@
  * all threads.
  */
 
+#include <errno.h>
 #include <ktest.h>
 #include <ktest/thread.h>
 #include <mm/heap.h>

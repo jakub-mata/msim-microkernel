@@ -15,6 +15,8 @@ typedef enum {
     EKILLED = 5,
     ENOENT = 6,
     EINVAL = 7,
+    ETHRLIM = 8,
+    EFAULT = 9
 } errno_t;
 
 static inline const char* errno_as_str(errno_t err) {
@@ -35,6 +37,10 @@ static inline const char* errno_as_str(errno_t err) {
         return "no such entry";
     case EINVAL:
         return "invalid value";
+    case ETHRLIM:
+        return "thread limit reached";
+    case EFAULT:
+        return "bad address";
     default:
         return "unknown error";
     }

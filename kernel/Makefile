@@ -45,8 +45,10 @@ KERNEL_SOURCES = \
 	src/exc/handlers.S \
 	src/exc/syscall.c \
 	src/lib/print.c \
+	src/lib/string.c \
 	src/lib/runtime.c \
 	src/mm/as.c \
+	src/mm/asid.c \
 	src/proc/context.S \
 	src/proc/mutex.c \
 	src/proc/process.c \

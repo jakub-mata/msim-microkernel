@@ -1,8 +1,8 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2019 Charles University
 
-#ifndef _ADT_LIST_H
-#define _ADT_LIST_H
+#ifndef KERNEL_ADT_LIST_H
+#define KERNEL_ADT_LIST_H
 
 #include <debug.h>
 #include <types.h>
@@ -281,5 +281,47 @@ static inline link_t* list_rotate(list_t* list) {
 
     return item;
 }
+
+static inline void list_insert(link_t* prev, link_t* curr) {
+    assert(curr != NULL);
+    assert(prev != NULL);
+
+    curr->prev = prev;
+    curr->next = prev->next;
+    prev->next->prev = curr;
+    prev->next = curr;
+}
+
+/** Get last link in the list (tail)
+ *
+ * @param list The list to examine.
+ * @return Pointer to the last link, or NULL if the list is empty.
+ */
+static inline link_t* list_tail(const list_t* list) {
+    assert(list != NULL);
+
+    if (list_is_empty(list))
+        return NULL;
+
+    return list->head.prev;
+}
+
+/** Get typed last item from list
+ *
+ * Usage:
+ *   my_item_t *last = list_last_item(&my_list, my_item_t, my_list_link);
+ *
+ * @param list   The list to examine (pointer to list_t).
+ * @param type   Container type (e.g. heap_header_t).
+ * @param member The name of the link member inside the container type.
+ *
+ * @return Pointer to the containing structure, or NULL if the list is empty.
+ */
+#define list_last_item(list, type, member) \
+    ({ \
+        const list_t* __l__ = (list); \
+        link_t* __link__ = list_tail(__l__); \
+        __link__ ? list_item(__link__, type, member) : (type*)NULL; \
+    })
 
 #endif

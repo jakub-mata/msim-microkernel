@@ -5,6 +5,7 @@
 #define _PROC_PROCESS_H
 
 #include <errno.h>
+#include <mm/as.h>
 #include <proc/thread.h>
 #include <types.h>
 
@@ -37,6 +38,23 @@
 #error "Cannot give less memory than image size!"
 #endif
 
+/** Address where starts stack in userspace*/
+#define USER_STACK_START 0x2000
+/** Stack page size*/
+#define USER_STACK_PAGES 2
+
+/** Binary of application*/
+#define USER_APP_START 0x4000
+
+/** Binary of application*/
+#define USER_HEAP_START (USER_APP_START + PROCESS_IMAGE_SIZE)
+#if USER_APP_START + PROCESS_IMAGE_MAX_SIZE <= PROCESS_MEMORY_SIZE
+#error "Userspace layout exceeds PROCESS_MEMORY_SIZE"
+#endif
+
+#define USER_MAX_HEAP_SIZE (PROCESS_MEMORY_SIZE - (USER_APP_START + PROCESS_IMAGE_MAX_SIZE))
+#define USER_MAX_HEAP_END (USER_HEAP_START + USER_MAX_HEAP_SIZE)
+
 /** Information about existing process. */
 typedef struct {
     thread_t* user_thread;
@@ -44,6 +62,9 @@ typedef struct {
     size_t image_size;
 } process_t;
 
+void as_free(void* ptr);
+void* as_malloc(size_t size);
+void as_heap_init(as_t* as, size_t size);
 errno_t process_create(process_t** process, uintptr_t image_location, size_t image_size, size_t process_memory_size);
 errno_t process_join(process_t* process, int* exit_status);
 

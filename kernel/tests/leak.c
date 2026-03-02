@@ -130,7 +130,7 @@ static void* kmalloc_unsafe(size_t size, uintptr_t caller_addr) {
 
 void* kmalloc(size_t size) {
     uintptr_t caller = GET_CALLER_ADDRESS();
-    bool ipl = interrupts_disable();
+    uint8_t ipl = interrupts_disable();
     void* result = kmalloc_unsafe(size, caller);
     interrupts_restore(ipl);
     return result;
@@ -144,7 +144,7 @@ static void kfree_unsafe(uintptr_t ptr) {
 }
 
 void kfree(void* ptr) {
-    bool ipl = interrupts_disable();
+    uint8_t ipl = interrupts_disable();
     kfree_unsafe((uintptr_t)ptr);
     interrupts_restore(ipl);
 }
@@ -173,9 +173,7 @@ static errno_t frame_alloc_unsafe(size_t count, uintptr_t* phys, uintptr_t calle
     frames_first_free_index = next_first_free;
 
     // Handle leak checking accounting
-    for (size_t i = 0; i < count; i++) {
-        on_object_allocation_unsafe(&frame_objects, *phys + i * FRAME_SIZE);
-    }
+    on_object_allocation_unsafe(&frame_objects, *phys);
 
     return EOK;
 }
@@ -193,9 +191,7 @@ static void frame_free_unsafe(size_t count, uintptr_t phys) {
     if (leak_checking_status != LEAK_CHECK_STATUS_INJECTING) {
         return;
     }
-    for (size_t i = 0; i < count; i++) {
-        allocated_objects_release_unsafe(&frame_objects, phys + i * FRAME_SIZE);
-    }
+    allocated_objects_release_unsafe(&frame_objects, phys);
 }
 
 errno_t frame_free(size_t count, uintptr_t phys) {

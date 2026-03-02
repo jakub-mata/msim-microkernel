@@ -16,6 +16,7 @@
 
 typedef struct {
     int value;
+    list_t process_queue;
 } sem_t;
 
 errno_t sem_init(sem_t* sem, int value);

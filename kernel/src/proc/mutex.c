@@ -1,7 +1,14 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2019 Charles University
 
+#include <exc.h>
 #include <proc/mutex.h>
+#include <proc/thread.h>
+
+typedef struct mutex_waiter {
+    link_t link;
+    thread_t* thread;
+} mutex_waiter_t;
 
 /** Initializes given mutex.
  *
@@ -10,7 +17,13 @@
  * @retval EOK Mutex was successfully initialized.
  */
 errno_t mutex_init(mutex_t* mutex) {
-    return ENOIMPL;
+    if (mutex == NULL)
+        return EINVAL;
+    bool sip = interrupts_disable();
+    mutex->locked = false;
+    mutex->owner = NULL;
+    interrupts_restore(sip);
+    return EOK;
 }
 
 /** Destroys given mutex.
@@ -20,6 +33,12 @@ errno_t mutex_init(mutex_t* mutex) {
  * @param mutex Mutex to destroy.
  */
 void mutex_destroy(mutex_t* mutex) {
+    if (mutex == NULL)
+        return;
+    bool sip = interrupts_disable();
+    if (mutex->locked)
+        panic("mutex_destroy called on locked mutex");
+    interrupts_restore(sip);
 }
 
 /** Locks the mutex.
@@ -29,6 +48,14 @@ void mutex_destroy(mutex_t* mutex) {
  * @param mutex Mutex to be locked.
  */
 void mutex_lock(mutex_t* mutex) {
+    if (mutex == NULL)
+        return;
+    bool sip = interrupts_disable();
+    while (mutex->locked)
+        thread_yield();
+    mutex->locked = true;
+    mutex->owner = thread_get_current();
+    interrupts_restore(sip);
 }
 
 /** Unlocks the mutex.
@@ -39,9 +66,21 @@ void mutex_lock(mutex_t* mutex) {
  * This function shall panic if the mutex is unlocked by a different thread
  * than the one that locked it.
  *
+ * The current implementation does not check whether the mutex is locked or
+ * not - if unlocked, it essentially does nothing.
+ *
  * @param mutex Mutex to be unlocked.
  */
 void mutex_unlock(mutex_t* mutex) {
+    if (mutex == NULL)
+        return;
+    bool sip = interrupts_disable();
+    if (mutex->owner != thread_get_current())
+        panic("mutex_unlock called on mutex held by a different thread");
+    mutex->owner = NULL;
+    mutex->locked = false;
+    interrupts_restore(sip);
+    return;
 }
 
 /** Try to lock the mutex without waiting.
@@ -54,5 +93,15 @@ void mutex_unlock(mutex_t* mutex) {
  * @retval EBUSY Mutex is currently locked by a different thread.
  */
 errno_t mutex_trylock(mutex_t* mutex) {
-    return ENOIMPL;
+    if (mutex == NULL)
+        return EINVAL;
+    bool sip = interrupts_disable();
+    if (mutex->locked) {
+        interrupts_restore(sip);
+        return EBUSY;
+    }
+    mutex->owner = thread_get_current();
+    mutex->locked = true;
+    interrupts_restore(sip);
+    return EOK;
 }

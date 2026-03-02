@@ -15,5 +15,6 @@
 void frame_init(void);
 errno_t frame_alloc(size_t count, uintptr_t* phys);
 errno_t frame_free(size_t count, uintptr_t phys);
+size_t frame_available_count(void);
 
 #endif

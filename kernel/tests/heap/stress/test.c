@@ -526,9 +526,8 @@ static void do_subphase(phase_t* phase, subphase_t* subphase) {
 
             mem_block_t* blk = alloc_block(alloc);
 
-            if (phase->alloc.top < mem_allocated) {
+            if (phase->alloc.top < mem_allocated)
                 phase->alloc.top = mem_allocated;
-            }
 
             if (blk == NULL) {
                 printk("..  cycle %d (%dB allocated) "

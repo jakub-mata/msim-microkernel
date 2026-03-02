@@ -17,6 +17,11 @@
  */
 #define CSR_SSTATUS_SIE 0x2
 
+/** Bitmask of the SUM (permit Supervisor User Memory access) bit in SSTATUS CSR
+ *  This bit controls whether supervisor mode can access user memory.
+ */
+#define CSR_SSTATUS_SUM 0x40000
+
 /** Bitmask of SPP bit in SSTATUS CSR.
  *  This bit controls whether trap was taken from userspace (0) or somewhere
  *  else (1).
