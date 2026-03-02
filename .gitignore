@@ -1,0 +1,10 @@
+target/
+config.mk
+compile_commands.json
+*.a
+*.bin
+*.dep
+*.disasm
+*.map
+*.o
+*.raw
