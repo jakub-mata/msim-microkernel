@@ -22,6 +22,10 @@
  */
 typedef enum {
     SYSCALL_EXIT,
+    SYSCALL_PUTCHAR,
+    SYSCALL_MALLOC,
+    SYSCALL_FREE,
+    SYSCALL_PROC_INFO,
     SYSCALL_LAST
 } syscall_t;
 

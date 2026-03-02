@@ -248,9 +248,8 @@ static inline void list_remove(link_t* link) {
 static inline link_t* list_pop(list_t* list) {
     assert(list != NULL);
 
-    if (list_is_empty(list)) {
+    if (list_is_empty(list))
         return NULL;
-    }
 
     link_t* item = list->head.next;
 
@@ -268,9 +267,8 @@ static inline link_t* list_pop(list_t* list) {
 static inline link_t* list_rotate(list_t* list) {
     assert(list != NULL);
 
-    if (list_is_empty(list)) {
+    if (list_is_empty(list))
         return NULL;
-    }
 
     /*
      * Simply remove the first item from the list

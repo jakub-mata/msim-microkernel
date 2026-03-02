@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2019 Charles University
 
+#include <np/syscall.h>
 #include <stdlib.h>
 
 /** Allocate size bytes on heap.
@@ -15,7 +16,10 @@
  * @retval NULL Out of memory.
  */
 void* malloc(size_t size) {
-    return NULL;
+    if (size == 0)
+        return NULL;
+
+    return (void*)__SYSCALL1(SYSCALL_MALLOC, size);
 }
 
 /** Free memory previously allocated by malloc.
@@ -26,4 +30,5 @@ void* malloc(size_t size) {
  * @param ptr Pointer to memory to be freed.
  */
 void free(void* ptr) {
+    __SYSCALL1(SYSCALL_FREE, (unative_t)ptr);
 }

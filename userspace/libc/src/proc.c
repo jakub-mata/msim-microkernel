@@ -20,5 +20,10 @@
  * @return true if the call was successful, false otherwise.
  */
 bool np_proc_info_get(np_proc_info_t* info) {
-    return false;
+    static size_t fake_ticks = 0;
+    if (!info)
+        return false;
+
+    long ret = __SYSCALL2(SYSCALL_PROC_INFO, (unative_t)info, fake_ticks);
+    return ret == 0;
 }

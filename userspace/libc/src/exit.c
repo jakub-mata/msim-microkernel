@@ -9,5 +9,6 @@
  * @param status Process exit code.
  */
 void exit(int status) {
+    printf("******************************exit() called with status=%d\n", status);
     __SYSCALL1(SYSCALL_EXIT, (unative_t)status);
 }
