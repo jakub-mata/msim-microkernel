@@ -1,0 +1,4 @@
+# Base disk tests (required)
+kernel disk/size
+kernel disk/write
+kernel disk/boundary
