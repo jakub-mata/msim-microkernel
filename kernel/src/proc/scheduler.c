@@ -73,4 +73,5 @@ void scheduler_schedule_next(void) {
 
     timer_interrupt_after(KERNEL_SCHEDULER_QUANTUM);
     thread_switch_to(next);
+    interrupts_restore(sip);
 }
