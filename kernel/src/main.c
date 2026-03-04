@@ -3,6 +3,7 @@
 
 #include <debug.h>
 #include <debug/code.h>
+#include <drivers/disk.h>
 #include <drivers/machine.h>
 #include <ktest.h>
 #include <lib/print.h>
@@ -59,6 +60,7 @@ void kernel_main(void) {
     as_init();
     scheduler_init();
     threads_init();
+    disk_init();
 
     thread_t* main_thread;
     errno_t err = thread_create_new_as(&main_thread, init_thread, NULL, 0, "[INIT]", 0);

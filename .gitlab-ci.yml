@@ -32,6 +32,7 @@ stages:
   - M05
   - M06
   - M07
+  - M10
 
 # Check C style of the code
 check-cstyle:
@@ -294,4 +295,12 @@ uheap:
   allow_failure: false
   script:
     - ./tools/ci.sh suites/m07-uheap.txt
+
+# M10: base-m10 (Base disk tests (required))
+base-m10:
+  stage: M10
+  needs: []
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m10-base.txt
 
