@@ -73,11 +73,10 @@ static void root_page_table_init(uintptr_t page_phys, uintptr_t first_l0_page_ta
         } else if (idx >= KERNEL_L1_INDEX && idx < KERNEL_L1_INDEX + 4) {
             setup_kernel_mapping(page_phys, idx);
         } else if (
-            idx == PRINTER_L1_INDEX 
-            || idx == LOADER_L1_INDEX 
-            || idx == APP_BINARY_L1_INDEX 
-            || idx == get_l1_idx_of(DISK_ADDRESS)
-        ) {
+                idx == PRINTER_L1_INDEX
+                || idx == LOADER_L1_INDEX
+                || idx == APP_BINARY_L1_INDEX
+                || idx == get_l1_idx_of(DISK_ADDRESS)) {
             create_kernel_only_entry(page_phys, idx);
             if (idx == LOADER_L1_INDEX)
                 break;

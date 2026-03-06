@@ -30,7 +30,7 @@ disk_t* disk_get_current(void) {
 }
 
 static uint64_t combine_address(uint32_t hi, uint32_t lo) {
-    return ((uint64_t) hi << 32) | (uint64_t)lo;
+    return ((uint64_t)hi << 32) | (uint64_t)lo;
 }
 
 /**
@@ -38,9 +38,8 @@ static uint64_t combine_address(uint32_t hi, uint32_t lo) {
  */
 uint64_t disk_get_size(disk_t* disk) {
     return combine_address(
-        disk->registers->disk_size_hi,
-        disk->registers->disk_size_lo
-    );
+            disk->registers->disk_size_hi,
+            disk->registers->disk_size_lo);
 }
 
 static inline bool is_disk_invalid(disk_t* disk) {

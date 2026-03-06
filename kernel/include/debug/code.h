@@ -11,7 +11,7 @@
 static inline uintptr_t debug_get_stack_pointer(void) {
     uintptr_t sp;
     __asm__ volatile("addi %0, sp, 0"
-            : "=r"(sp));
+                     : "=r"(sp));
     return sp;
 }
 
