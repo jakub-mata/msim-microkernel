@@ -22,10 +22,6 @@ static void handle_page_fault(exc_context_t* exc_context);
  * time of the exception occurring.
  */
 void handle_exception_general(exc_context_t* exc_context) {
-    // dprintk("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
-    // dprintk("EXC scause=%d stval=%p\n", exc_context->scause, exc_context->stval);
-    // dprintk("SUM=%d\n", is_sstatus_sum_set());
-    // dprintk("!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!");
     if (csr_scause_is_interrupt_pending(exc_context->scause) == RV_INTERRUPT_BIT) {
         switch (exc_context->scause) {
         case EXC_CODE_STI: // Timer interrupt

@@ -58,18 +58,12 @@ void scheduler_remove_thread(thread_t* thread) {
 void scheduler_schedule_next(void) {
     bool sip = interrupts_disable();
 
-    dprintk("Scheduling next thread...\n");
-
     if (list_is_empty(&thread_queue)) {
         timer_interrupt_after(KERNEL_SCHEDULER_QUANTUM);
         interrupts_restore(sip);
         return;
     }
     thread_t* next = list_container_of(list_pop(&thread_queue), thread_t, waiting_queue);
-
-    dprintk("== NEXT SCHEDULED ==\n");
-    dprintk("%pT\n", next, debug_get_stack_pointer());
-    dprintk("====================\n");
 
     timer_interrupt_after(KERNEL_SCHEDULER_QUANTUM);
     thread_switch_to(next);

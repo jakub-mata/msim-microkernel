@@ -36,23 +36,19 @@ typedef struct {
 void handle_syscall(exc_context_t* exc_context) {
     // Syscall is stored in a0
     // syscall argumetns are stored in a1-a4
-    dprintk("SSYYSSCAAALLLLL!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!:L");
     syscall_t id = (syscall_t)exc_context->a0;
     switch (id) {
     case SYSCALL_PUTCHAR:
-        dprintk("SYSCALL_PUTCHAR");
         printer_putchar((char)exc_context->a1);
         exc_context->a0 = 0;
         break;
 
     case SYSCALL_EXIT:
-        dprintk("SYSCALL_EXIT");
         thread_finish((void*)exc_context->a1);
         break;
 
 #ifndef KERNEL_HEAP_ALLOCATOR_MINIMAL_IMPLEMENTATION
     case SYSCALL_MALLOC: {
-        dprintk("SYSCALL_MALLOC");
         size_t size = (size_t)exc_context->a1;
         void* ptr = as_malloc(size);
         exc_context->a0 = (unative_t)ptr;
@@ -71,7 +67,6 @@ void handle_syscall(exc_context_t* exc_context) {
 
         uintptr_t start = PAGE_NULL_COUNT * PAGE_SIZE;
         uintptr_t end = start + thread->as->size;
-        dprintk("$$$$$ADRESS = %x&&&&&&&&&&&&&&&&&&&&&&&&", uaddr);
         if (uaddr < start || uaddr + sizeof(np_proc_info_t) > end) {
             exc_context->a0 = 1;
             break;
