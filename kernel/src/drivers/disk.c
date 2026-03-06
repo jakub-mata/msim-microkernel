@@ -3,6 +3,7 @@
 
 #include <drivers/disk.h>
 #include <errno.h>
+#include <lib/print.h>
 #include <mm/as.h>
 #include <proc/mutex.h>
 
@@ -28,8 +29,8 @@ disk_t* disk_get_current(void) {
     return &current_disk;
 }
 
-static uint64_t combine_address(uint32_t high, uint64_t lo) {
-    return ((uint64_t)high << 32) | (uint64_t)lo;
+static uint64_t combine_address(uint32_t hi, uint32_t lo) {
+    return ((uint64_t) hi << 32) | (uint64_t)lo;
 }
 
 /**
@@ -48,24 +49,22 @@ static inline bool is_disk_invalid(disk_t* disk) {
 
 static inline void set_registers_read(disk_registers_t* registers, uint32_t sector, void* buffer) {
     assert(registers != NULL);
-    registers->dma_addr_lo = (uint32_t)buffer; // registers->dma_addr_hi need not
+    registers->dma_addr_lo = (uint32_t)buffer;
     registers->sector = sector;
-    registers->status_command.command = READ_FLAG; /* deassert WRITE_FLAG and 
-    INTERRUPT_DEASSERT - this also sets reserved values to zero, which we
-    probably should not do */
+    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED; /* deassert WRITE_FLAG
+    - this also sets reserved values to zero, which we probably should not do */
 }
 
 static inline void set_registers_write(disk_registers_t* registers, uint32_t sector, const void* buffer) {
     assert(registers != NULL);
-    registers->dma_addr_lo = (uint32_t)buffer; // registers->dma_addr_hi need not
+    registers->dma_addr_lo = (uint32_t)buffer;
     registers->sector = sector;
-    registers->status_command.command = WRITE_FLAG; /* deassert READ_FLAG and 
-    INTERRUPT_DEASSERT - this also sets reserved values to zero, which we
-    probably should not do */
+    registers->status_command.command = WRITE_FLAG | INTERRUPT_DEASSERTED; /* deassert READ_FLAG
+    - this also sets reserved values to zero, which we probably should not do */
 }
 
-static inline void poll_device(uint32_t status) {
-    while ((status & BUSY_FLAG) != 0) {
+static inline void poll_device(disk_registers_t* registers) {
+    while ((registers->status_command.status & BUSY_FLAG) != 0) {
         // POLLING
     }
 }
@@ -82,7 +81,7 @@ static inline errno_t check_cmd_result(uint32_t status) {
 
 static errno_t perform_read_sector(disk_registers_t* registers, uint32_t sector, void* buffer) {
     set_registers_read(registers, sector, buffer);
-    poll_device(registers->status_command.status);
+    poll_device(registers);
     return check_cmd_result(registers->status_command.status);
 }
 
@@ -101,14 +100,14 @@ errno_t disk_read_sector(disk_t* disk, uint32_t sector, void* buffer) {
         return EINVAL;
     }
     mutex_lock(&disk_m);
-    bool err = perform_read_sector(disk->registers, sector, buffer);
+    errno_t err = perform_read_sector(disk->registers, sector, buffer);
     mutex_unlock(&disk_m);
     return err;
 }
 
 static inline errno_t perform_write_sector(disk_registers_t* registers, uint32_t sector, const void* buffer) {
     set_registers_write(registers, sector, buffer);
-    poll_device(registers->status_command.status);
+    poll_device(registers);
     return check_cmd_result(registers->status_command.status);
 }
 
@@ -127,7 +126,7 @@ errno_t disk_write_sector(disk_t* disk, uint32_t sector, const void* buffer) {
         return EINVAL;
     }
     mutex_lock(&disk_m);
-    bool err = perform_write_sector(disk->registers, sector, buffer);
+    errno_t err = perform_write_sector(disk->registers, sector, buffer);
     mutex_unlock(&disk_m);
     return err;
 }

@@ -20,7 +20,7 @@
 
 /** Command register position maps */
 #define INTERRUPT_DEASSERTED 0x04
-#define READ_FLAG 0x00
+#define READ_FLAG 0x01
 #define WRITE_FLAG 0x02
 
 typedef union {
