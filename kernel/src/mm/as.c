@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2019 Charles University
 
+#include <drivers/disk.h>
 #include <drivers/sv32.h>
 #include <errno.h>
 #include <lib/print.h>
@@ -71,7 +72,12 @@ static void root_page_table_init(uintptr_t page_phys, uintptr_t first_l0_page_ta
             setup_userspace_mapping(page_phys, idx);
         } else if (idx >= KERNEL_L1_INDEX && idx < KERNEL_L1_INDEX + 4) {
             setup_kernel_mapping(page_phys, idx);
-        } else if (idx == PRINTER_L1_INDEX || idx == LOADER_L1_INDEX || idx == APP_BINARY_L1_INDEX) {
+        } else if (
+            idx == PRINTER_L1_INDEX 
+            || idx == LOADER_L1_INDEX 
+            || idx == APP_BINARY_L1_INDEX 
+            || idx == get_l1_idx_of(DISK_ADDRESS)
+        ) {
             create_kernel_only_entry(page_phys, idx);
             if (idx == LOADER_L1_INDEX)
                 break;

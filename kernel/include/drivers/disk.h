@@ -13,6 +13,21 @@
 /** Disk registers virtual address (map 1:1). */
 #define DISK_ADDRESS 0x90001000
 
+/** Status register position maps */
+#define BUSY_FLAG 0x08
+#define ERROR_FLAG 0x04
+#define INTERRUPT_PENDING_FLAG 0x02
+
+/** Command register position maps */
+#define INTERRUPT_DEASSERTED 0x04
+#define READ_FLAG 0x00
+#define WRITE_FLAG 0x02
+
+typedef union {
+    uint32_t status;
+    uint32_t command;
+} status_command_t;
+
 /**
  * This structure represents the memory-mapped registers of the disk controller.
  *
@@ -23,7 +38,11 @@
 typedef struct {
     volatile uint32_t dma_addr_lo;
     volatile uint32_t sector;
-    /* etc. */
+    volatile status_command_t status_command;
+    volatile uint32_t disk_size_lo;
+    volatile uint32_t dma_addr_hi;
+    volatile uint32_t reserved;
+    volatile uint32_t disk_size_hi;
 } disk_registers_t;
 
 /** Information about a disk. */
