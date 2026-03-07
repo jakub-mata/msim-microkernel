@@ -58,4 +58,6 @@ uint64_t disk_get_size(disk_t* disk);
 errno_t disk_read_sector(disk_t* disk, uint32_t sector, void* buffer);
 errno_t disk_write_sector(disk_t* disk, uint32_t sector, const void* buffer);
 
+void disk_handle_interrupt(disk_t* disk);
+
 #endif

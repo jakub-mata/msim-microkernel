@@ -6,6 +6,22 @@
 #include <lib/print.h>
 #include <mm/as.h>
 #include <proc/mutex.h>
+#include <proc/thread.h>
+
+typedef enum {
+    NONE,
+    READ,
+    WRITE
+} operation_t;
+
+typedef struct {
+    thread_t* waiting_thread;
+    operation_t type;
+    uint32_t sector;
+    void* buffer;
+} current_operation_t;
+
+static current_operation_t curr_op; 
 
 static mutex_t disk_m;
 
@@ -19,6 +35,10 @@ static disk_t current_disk = {
  */
 void disk_init() {
     current_disk.registers = (disk_registers_t*)DISK_ADDRESS;
+    curr_op = (current_operation_t) {
+        .waiting_thread = NULL,
+        .type = NONE
+    };
     mutex_init(&disk_m);
 }
 
@@ -50,28 +70,43 @@ static inline void set_registers_read(disk_registers_t* registers, uint32_t sect
     assert(registers != NULL);
     registers->dma_addr_lo = (uint32_t)buffer;
     registers->sector = sector;
-    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED; /* deassert WRITE_FLAG
-    - this also sets reserved values to zero, which we probably should not do */
+    /* this also sets reserved values to zero, which we probably should not do */
+    #ifdef DISK_POLLING
+    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED
+    #else
+    registers->status_command.command = READ_FLAG & (!INTERRUPT_DEASSERTED);
+    #endif
 }
 
 static inline void set_registers_write(disk_registers_t* registers, uint32_t sector, const void* buffer) {
     assert(registers != NULL);
     registers->dma_addr_lo = (uint32_t)buffer;
     registers->sector = sector;
-    registers->status_command.command = WRITE_FLAG | INTERRUPT_DEASSERTED; /* deassert READ_FLAG
-    - this also sets reserved values to zero, which we probably should not do */
+    /* this also sets reserved values to zero, which we probably should not do */
+    #ifdef DISK_POLLING
+    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED
+    #else
+    registers->status_command.command = READ_FLAG & (!INTERRUPT_DEASSERTED);
+    #endif
 }
 
-static inline void poll_device(disk_registers_t* registers) {
+
+static inline void __attribute__((deprecated)) poll_device(disk_registers_t* registers) {
     while ((registers->status_command.status & BUSY_FLAG) != 0) {
         // POLLING
     }
 }
 
+static inline void wait_for_intr() {
+    thread_suspend();
+}
+
 static inline errno_t check_cmd_result(uint32_t status) {
+#ifdef DISK_POLLING
     if ((status & BUSY_FLAG) != 0) {
         return EBUSY;
     }
+#endif
     if ((status & ERROR_FLAG) != 0) {
         return EDISK;
     }
@@ -80,7 +115,11 @@ static inline errno_t check_cmd_result(uint32_t status) {
 
 static errno_t perform_read_sector(disk_registers_t* registers, uint32_t sector, void* buffer) {
     set_registers_read(registers, sector, buffer);
+#ifdef DISK_POLLING
     poll_device(registers);
+#else
+    wait_for_intr();
+#endif
     return check_cmd_result(registers->status_command.status);
 }
 
@@ -106,7 +145,11 @@ errno_t disk_read_sector(disk_t* disk, uint32_t sector, void* buffer) {
 
 static inline errno_t perform_write_sector(disk_registers_t* registers, uint32_t sector, const void* buffer) {
     set_registers_write(registers, sector, buffer);
+#ifdef DISK_POLLING
     poll_device(registers);
+#else
+    wait_for_intr();
+#endif
     return check_cmd_result(registers->status_command.status);
 }
 
@@ -128,4 +171,15 @@ errno_t disk_write_sector(disk_t* disk, uint32_t sector, const void* buffer) {
     errno_t err = perform_write_sector(disk->registers, sector, buffer);
     mutex_unlock(&disk_m);
     return err;
+}
+
+/** Handle disk interrupt after completed read / write.
+ * 
+ * @param disk Disk who caused the interrupt
+ */
+void disk_handle_interrupt(disk_t* disk) {
+    assert(curr_op.waiting_thread != NULL && "Disk interrupt without a waiting thread");
+    assert((disk->registers->status_command.status & INTERRUPT_PENDING_FLAG) == 0 && "No pending interrupt in disk interrupt handler");
+    disk->registers->status_command.status &= !(INTERRUPT_PENDING_FLAG);
+    thread_wakeup(curr_op.waiting_thread);
 }
