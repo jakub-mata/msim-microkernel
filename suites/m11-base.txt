@@ -1,0 +1,6 @@
+# Base MinixFS tests (required)
+kernel fs/create
+kernel fs/format
+kernel fs/lookup
+kernel fs/read
+kernel fs/read_indirect

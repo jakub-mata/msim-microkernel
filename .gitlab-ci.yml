@@ -33,6 +33,7 @@ stages:
   - M06
   - M07
   - M10
+  - M11
 
 # Check C style of the code
 check-cstyle:
@@ -303,4 +304,20 @@ base-m10:
   allow_failure: false
   script:
     - ./tools/ci.sh suites/m10-base.txt
+
+# M11: base-m11 (Base MinixFS tests (required))
+base-m11:
+  stage: M11
+  needs: []
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m11-base.txt
+
+# M11: fs-write (MinixFS write operations (optional))
+fs-write:
+  stage: M11
+  needs: [base-m11]
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m11-write.txt
 
