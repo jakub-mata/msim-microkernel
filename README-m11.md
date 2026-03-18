@@ -168,6 +168,10 @@ reused by a future file creation.
 - [Introduction to Minix File
   System](http://ohm.hgesser.de/sp-ss2012/Intro-MinixFS.pdf)
 - [Original Minix implementation](https://github.com/gdevic/minix1)
+- [Interactive MinixFS disk image viewer](https://labvirtual.webs.upv.es/minixfsviewer.html)
+  - Browser Java applet, works with [IcedTea-Web](https://github.com/AdoptOpenJDK/IcedTea-Web)
+    (Java web start) and certain Java versions (17 seems to be a good choice)
+  - Browsing i-nodes works (browsing the directory structure does not)
 
 [^1]:
     File system blocks might be approached as the "smallest unit of work" the
