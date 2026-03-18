@@ -1,0 +1,5 @@
+# MinixFS write operations (optional)
+kernel fs/write_read
+kernel fs/write_read_indirect
+kernel fs/write_read_large
+kernel fs/write_read_offset

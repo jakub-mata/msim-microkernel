@@ -29,6 +29,15 @@ KERNEL_TEST_EXTRAS = {
             '-DKERNEL_FRAME_ALLOCATOR_MINIMAL_IMPLEMENTATION=1',
         ]
     },
+    'fs/lookup': {
+        'load_disk': 'minixfs.img'
+    },
+    'fs/read': {
+        'load_disk': 'minixfs.img'
+    },
+    'fs/read_indirect': {
+        'load_disk': 'minixfs.img'
+    },
 }
 
 # Last one takes precedence
@@ -103,6 +112,7 @@ add dprinter printer 0x90000000
 # Disk device
 add ddisk disk 0x90001000 9 cpu0
 disk generic 16M
+disk {disk_init}
 
 # Setup userspace application
 add rom app 0xB8000000
@@ -321,6 +331,7 @@ def main(argv):
 
     kernel_test_sources = ''
     kernel_mm_implementation = ''
+    disk_init = 'generic 16M'
 
     kernel_extra_cflags = []
     for flag in config.kernel_cflags:
@@ -366,6 +377,9 @@ def main(argv):
                     ))
             if 'mm_implementation' in test_extras:
                 kernel_mm_implementation = test_extras['mm_implementation']
+            if 'load_disk' in test_extras:
+                disk_path = os.path.join(src_base, 'kernel/tests', config.kernel_test, test_extras['load_disk'])
+                disk_init = f'load "{disk_path}"'
 
     with open('config.mk', 'w') as f:
         if config.toolchain_detection:
@@ -413,7 +427,8 @@ def main(argv):
 
         # Write msim.conf
         msim_conf_data = MSIM_CONF_FMT.format(
-            ram_size=config.memory_size
+            ram_size=config.memory_size,
+            disk_init=disk_init,
         )
         msim_conf_path = os.path.join(cwd, 'msim.conf')
         try:
