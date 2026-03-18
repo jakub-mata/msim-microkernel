@@ -1,16 +1,16 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Charles University
 
-#include <drivers/disk.h>
 #include <drivers/csr.h>
+#include <drivers/disk.h>
 #include <errno.h>
 #include <lib/print.h>
 #include <mm/as.h>
 #include <proc/mutex.h>
-#include <proc/thread.h>
 #include <proc/sem.h>
+#include <proc/thread.h>
 
-//#define DISK_POLLING
+// #define DISK_POLLING
 
 typedef enum {
     READ,
@@ -23,7 +23,7 @@ typedef struct {
     const void* buffer;
 } current_operation_t;
 
-static current_operation_t curr_op; 
+static current_operation_t curr_op;
 
 static sem_t disk_intr_sem;
 static mutex_t disk_m;
@@ -83,7 +83,6 @@ static inline void set_registers_write(disk_registers_t* registers, uint32_t sec
     registers->status_command.command = WRITE_FLAG | INTERRUPT_DEASSERTED;
 }
 
-
 static inline void poll_device(disk_registers_t* registers) {
     while ((registers->status_command.status & BUSY_FLAG) != 0) {
         // POLLING
@@ -140,10 +139,10 @@ errno_t disk_read_sector(disk_t* disk, uint32_t sector, void* buffer) {
 }
 
 static inline errno_t perform_write_sector(disk_registers_t* registers, uint32_t sector, const void* buffer) {
-  prepare_for_intr(WRITE, sector, buffer);
-  set_registers_write(registers, sector, buffer);
-  wait_for_intr();
-  return check_cmd_result(registers->status_command.status);
+    prepare_for_intr(WRITE, sector, buffer);
+    set_registers_write(registers, sector, buffer);
+    wait_for_intr();
+    return check_cmd_result(registers->status_command.status);
 }
 
 /** Write a sector to the disk from the provided buffer.
@@ -167,7 +166,7 @@ errno_t disk_write_sector(disk_t* disk, uint32_t sector, const void* buffer) {
 }
 
 /** Handle disk interrupt after completed read / write.
- * 
+ *
  * @param disk Disk who caused the interrupt
  */
 void disk_handle_interrupt(disk_t* disk) {
