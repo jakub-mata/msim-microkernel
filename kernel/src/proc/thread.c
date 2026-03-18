@@ -315,14 +315,13 @@ bool thread_has_finished(thread_t* thread) {
  * @retval EEXITED Thread already finished its execution.
  */
 errno_t thread_wakeup(thread_t* thread) {
-    panic_if(thread->state == THREAD_STATE_RUNNING, "Waking up the running thread");
     bool sip = interrupts_disable();
     if (thread_has_finished(thread)) {
         interrupts_restore(sip);
         return EEXITED;
     }
 
-    if (thread->state == THREAD_STATE_READY) {
+    if (thread->state == THREAD_STATE_READY || thread->state == THREAD_STATE_RUNNING) {
         interrupts_restore(sip);
         return EOK;
     }
