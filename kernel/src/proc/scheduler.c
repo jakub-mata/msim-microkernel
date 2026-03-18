@@ -6,6 +6,7 @@
 #include <drivers/timer.h>
 #include <exc.h>
 #include <proc/scheduler.h>
+#include <proc/thread.h>
 
 #ifndef KERNEL_SCHEDULER_QUANTUM
 /** Scheduling quantum default. */
@@ -57,11 +58,18 @@ void scheduler_remove_thread(thread_t* thread) {
 /** Switch to next thread in the queue. */
 void scheduler_schedule_next(void) {
     bool sip = interrupts_disable();
+    thread_t* current = thread_get_current();
 
-    if (list_is_empty(&thread_queue)) {
-        timer_interrupt_after(KERNEL_SCHEDULER_QUANTUM);
-        interrupts_restore(sip);
-        return;
+    while (list_is_empty(&thread_queue)) {
+        if (current != NULL && current->state == THREAD_STATE_RUNNING) {
+            timer_interrupt_after(KERNEL_SCHEDULER_QUANTUM);
+            interrupts_restore(sip);
+            return;
+        }
+        csr_set(sie, CSR_SIE_SEIE);
+        interrupts_restore(true);
+        __asm__ volatile("wfi");
+        interrupts_disable();
     }
     thread_t* next = list_container_of(list_pop(&thread_queue), thread_t, waiting_queue);
 

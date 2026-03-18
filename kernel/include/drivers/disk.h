@@ -14,9 +14,9 @@
 #define DISK_ADDRESS 0x90001000
 
 /** Status register position maps */
-#define BUSY_FLAG 0x08
-#define ERROR_FLAG 0x04
-#define INTERRUPT_PENDING_FLAG 0x02
+#define BUSY_FLAG 0x10
+#define ERROR_FLAG 0x08
+#define INTERRUPT_PENDING_FLAG 0x04
 
 /** Command register position maps */
 #define INTERRUPT_DEASSERTED 0x04
@@ -24,8 +24,8 @@
 #define WRITE_FLAG 0x02
 
 typedef union {
-    uint32_t status;
-    uint32_t command;
+    volatile uint32_t status;
+    volatile uint32_t command;
 } status_command_t;
 
 /**

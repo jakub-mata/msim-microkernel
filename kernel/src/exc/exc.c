@@ -3,6 +3,7 @@
 
 #include <debug.h>
 #include <drivers/csr.h>
+#include <drivers/disk.h>
 #include <drivers/machine.h>
 #include <drivers/sv32.h>
 #include <errno.h>
@@ -26,6 +27,9 @@ void handle_exception_general(exc_context_t* exc_context) {
         switch (exc_context->scause) {
         case EXC_CODE_STI: // Timer interrupt
             scheduler_schedule_next();
+            break;
+        case (RV_INTERRUPT_BIT | EXC_CODE_DMA_INTERRUPT):
+            disk_handle_interrupt(disk_get_current());
             break;
         default:
             machine_enter_debugger();

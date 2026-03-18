@@ -48,6 +48,8 @@
 #define EXC_CODE_ECALL_U 8
 /** Exception code for Illegal instruction exception */
 #define EXC_CODE_ILLEGAL_INSTRUCTION 2
+/** Exception code for DMA interrupt handler */
+#define EXC_CODE_DMA_INTERRUPT 9
 
 /** Interrupt number for Supervisor Timer Interrupt */
 #define INTERRUPT_NUMBER_SUPERVISOR_TIMER_INTERRUPT 5
@@ -57,8 +59,11 @@
 /** The bitmask for the STIE (supervisor timer interrupt enable) of the SIE (supervisor interrupt enable) CSR */
 #define CSR_SIE_STIE (1 << INTERRUPT_NUMBER_SUPERVISOR_TIMER_INTERRUPT)
 
+/** The bitmask for the SEIE (supervisor external interrupt enable) of the SIE (supervisor interrupt enable) CSR */
+#define CSR_SIE_SEIE (1 << EXC_CODE_DMA_INTERRUPT)
+
 /** The bitmask for the STIE (supervisor timer interrupt enable) of the MIE (machine interrupt enable) CSR */
-#define CSR_MIE_STIE (CSR_SIE_STIE)
+#define CSR_MIE_STIE (CSR_SIE_STIE | CSR_SIE_SEIE)
 
 /** Instruction page fault bitmask in MEDELEG (machine exception delegation) CSR */
 #define CSR_MEDELEG_IPF_MASK (1 << EXC_CODE_INSTRUCTION_PAGE_FAULT)
@@ -66,13 +71,14 @@
 #define CSR_MEDELEG_LPF_MASK (1 << EXC_CODE_LOAD_PAGE_FAULT)
 /** Store page fault bitmask in MEDELEG (machine exception delegation) CSR */
 #define CSR_MEDELEG_SPF_MASK (1 << EXC_CODE_STORE_PAGE_FAULT)
+/** External interrupt bitmask in MEDELEG (machine exception delegetion) CSR */
+#define CSR_MEDELEG_EXT_MASK (1 << EXC_CODE_DMA_INTERRUPT)
 /** User mode environment call bitmask in MEDELEG (machine exception delegation) CSR */
 #define CSR_MEDELEG_ECALL_U (1 << EXC_CODE_ECALL_U)
 /** Illegal instruction exception bitmask in MEDELEG (machine exception delegation) CSR */
 #define CSR_MEDELEG_II (1 << EXC_CODE_ILLEGAL_INSTRUCTION)
 /** Bitmask of all the delegated exceptions */
-#define CSR_MEDELEG_MASK (CSR_MEDELEG_IPF_MASK | CSR_MEDELEG_LPF_MASK | CSR_MEDELEG_SPF_MASK | CSR_MEDELEG_ECALL_U | CSR_MEDELEG_II)
-
+#define CSR_MEDELEG_MASK (CSR_MEDELEG_IPF_MASK | CSR_MEDELEG_LPF_MASK | CSR_MEDELEG_SPF_MASK | CSR_MEDELEG_EXT_MASK | CSR_MEDELEG_ECALL_U | CSR_MEDELEG_II)
 /** Number of custom SCYCLECMP CSR */
 #define CSR_SCYCLECMP 0x5C0
 

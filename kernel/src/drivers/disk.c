@@ -2,27 +2,30 @@
 // Copyright 2026 Charles University
 
 #include <drivers/disk.h>
+#include <drivers/csr.h>
 #include <errno.h>
 #include <lib/print.h>
 #include <mm/as.h>
 #include <proc/mutex.h>
 #include <proc/thread.h>
+#include <proc/sem.h>
+
+//#define DISK_POLLING
 
 typedef enum {
-    NONE,
     READ,
     WRITE
 } operation_t;
 
 typedef struct {
-    thread_t* waiting_thread;
     operation_t type;
     uint32_t sector;
-    void* buffer;
+    const void* buffer;
 } current_operation_t;
 
 static current_operation_t curr_op; 
 
+static sem_t disk_intr_sem;
 static mutex_t disk_m;
 
 static disk_t current_disk = {
@@ -35,11 +38,9 @@ static disk_t current_disk = {
  */
 void disk_init() {
     current_disk.registers = (disk_registers_t*)DISK_ADDRESS;
-    curr_op = (current_operation_t) {
-        .waiting_thread = NULL,
-        .type = NONE
-    };
+    sem_init(&disk_intr_sem, 0);
     mutex_init(&disk_m);
+    csr_set(sie, CSR_SIE_SEIE);
 }
 
 /**
@@ -71,11 +72,7 @@ static inline void set_registers_read(disk_registers_t* registers, uint32_t sect
     registers->dma_addr_lo = (uint32_t)buffer;
     registers->sector = sector;
     /* this also sets reserved values to zero, which we probably should not do */
-    #ifdef DISK_POLLING
-    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED
-    #else
-    registers->status_command.command = READ_FLAG & (!INTERRUPT_DEASSERTED);
-    #endif
+    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED;
 }
 
 static inline void set_registers_write(disk_registers_t* registers, uint32_t sector, const void* buffer) {
@@ -83,22 +80,24 @@ static inline void set_registers_write(disk_registers_t* registers, uint32_t sec
     registers->dma_addr_lo = (uint32_t)buffer;
     registers->sector = sector;
     /* this also sets reserved values to zero, which we probably should not do */
-    #ifdef DISK_POLLING
-    registers->status_command.command = READ_FLAG | INTERRUPT_DEASSERTED
-    #else
-    registers->status_command.command = READ_FLAG & (!INTERRUPT_DEASSERTED);
-    #endif
+    registers->status_command.command = WRITE_FLAG | INTERRUPT_DEASSERTED;
 }
 
 
-static inline void __attribute__((deprecated)) poll_device(disk_registers_t* registers) {
+static inline void poll_device(disk_registers_t* registers) {
     while ((registers->status_command.status & BUSY_FLAG) != 0) {
         // POLLING
     }
 }
 
+static inline void prepare_for_intr(operation_t type, uint32_t sector, const void* buffer) {
+    curr_op.type = type;
+    curr_op.sector = sector;
+    curr_op.buffer = buffer;
+}
+
 static inline void wait_for_intr() {
-    thread_suspend();
+    sem_wait(&disk_intr_sem);
 }
 
 static inline errno_t check_cmd_result(uint32_t status) {
@@ -114,12 +113,9 @@ static inline errno_t check_cmd_result(uint32_t status) {
 }
 
 static errno_t perform_read_sector(disk_registers_t* registers, uint32_t sector, void* buffer) {
+    prepare_for_intr(READ, sector, buffer);
     set_registers_read(registers, sector, buffer);
-#ifdef DISK_POLLING
-    poll_device(registers);
-#else
     wait_for_intr();
-#endif
     return check_cmd_result(registers->status_command.status);
 }
 
@@ -144,13 +140,10 @@ errno_t disk_read_sector(disk_t* disk, uint32_t sector, void* buffer) {
 }
 
 static inline errno_t perform_write_sector(disk_registers_t* registers, uint32_t sector, const void* buffer) {
-    set_registers_write(registers, sector, buffer);
-#ifdef DISK_POLLING
-    poll_device(registers);
-#else
-    wait_for_intr();
-#endif
-    return check_cmd_result(registers->status_command.status);
+  prepare_for_intr(WRITE, sector, buffer);
+  set_registers_write(registers, sector, buffer);
+  wait_for_intr();
+  return check_cmd_result(registers->status_command.status);
 }
 
 /** Write a sector to the disk from the provided buffer.
@@ -178,8 +171,7 @@ errno_t disk_write_sector(disk_t* disk, uint32_t sector, const void* buffer) {
  * @param disk Disk who caused the interrupt
  */
 void disk_handle_interrupt(disk_t* disk) {
-    assert(curr_op.waiting_thread != NULL && "Disk interrupt without a waiting thread");
-    assert((disk->registers->status_command.status & INTERRUPT_PENDING_FLAG) == 0 && "No pending interrupt in disk interrupt handler");
-    disk->registers->status_command.status &= !(INTERRUPT_PENDING_FLAG);
-    thread_wakeup(curr_op.waiting_thread);
+    assert((disk->registers->status_command.status & INTERRUPT_PENDING_FLAG) != 0 && "No pending interrupt in disk interrupt handler");
+    disk->registers->status_command.command = INTERRUPT_DEASSERTED;
+    sem_post(&disk_intr_sem);
 }
