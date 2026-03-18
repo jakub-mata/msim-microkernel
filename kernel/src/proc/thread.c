@@ -133,7 +133,7 @@ static errno_t stack_init(thread_t* thread) {
     // Update thread's context
     thread->context.sp = stack_top;
     thread->context.ra = (uintptr_t)thread_trampoline;
-    thread->context.sstatus |= CSR_SSTATUS_SIE | CSR_SSTATUS_SUM;
+    thread->context.sstatus = CSR_SSTATUS_SIE | CSR_SSTATUS_SUM;
 
     // kernel_stack_top = stack_top;
 #ifdef DEBUG
@@ -315,13 +315,14 @@ bool thread_has_finished(thread_t* thread) {
  * @retval EEXITED Thread already finished its execution.
  */
 errno_t thread_wakeup(thread_t* thread) {
+    panic_if(thread->state == THREAD_STATE_RUNNING, "Waking up the running thread");
     bool sip = interrupts_disable();
     if (thread_has_finished(thread)) {
         interrupts_restore(sip);
         return EEXITED;
     }
 
-    if (thread->state == THREAD_STATE_RUNNING || thread->state == THREAD_STATE_READY) {
+    if (thread->state == THREAD_STATE_READY) {
         interrupts_restore(sip);
         return EOK;
     }
