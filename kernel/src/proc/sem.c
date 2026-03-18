@@ -95,10 +95,13 @@ void sem_post(sem_t* sem) {
  * @retval EBUSY Semaphore has value of 0 and locking would block.
  */
 errno_t sem_trywait(sem_t* sem) {
-    if (sem->value == 0)
+    bool state = interrupts_disable();
+    if (sem->value == 0) {
+        interrupts_restore(state);
         return EBUSY;
-    else {
-        sem_wait(sem);
+    } else {
+        sem->value--;
+        interrupts_restore(state);
         return EOK;
     }
 }
