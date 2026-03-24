@@ -21,7 +21,7 @@ void kernel_test(void) {
     uint8_t* sector_buf = kmalloc(DISK_SECTOR_SIZE);
     ktest_assert(sector_buf != NULL, "kmalloc failed");
 
-    err = disk_read_sector(disk, 1, sector_buf);
+    err = disk_read_sector(disk, 2, sector_buf);
     ktest_assert_errno(err, "disk_read_sector(superblock)");
 
     minix_superblock_t* sb = (minix_superblock_t*)sector_buf;
