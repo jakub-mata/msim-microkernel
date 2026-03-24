@@ -99,7 +99,9 @@ void kernel_test(void) {
         }
         ktest_assert_errno(err, "phase 2: read_inode");
 
-        int written = minixfs_write_file(fs, inode, write_buf, 0, DATA_SIZE);
+        size_t written;
+        err = minixfs_write_file(fs, inode, write_buf, 0, DATA_SIZE, &written);
+        ktest_assert_errno(err, "phase 2: write_file");
         if (written != DATA_SIZE) {
             printk("  Phase 2: write_file returned %d at i=%u\n", written, i);
         }
@@ -131,7 +133,9 @@ void kernel_test(void) {
         }
         ktest_assert_errno(err, "phase 3: read_inode");
 
-        int nread = minixfs_read_file(fs, inode, read_buf, 0, DATA_SIZE);
+        size_t nread;
+        errno_t err = minixfs_read_file(fs, inode, read_buf, 0, DATA_SIZE, &nread);
+        ktest_assert_errno(err, "phase 3: read_file");
         if (nread != DATA_SIZE) {
             printk("  Phase 3: read_file returned %d at i=%u\n", nread, i);
         }

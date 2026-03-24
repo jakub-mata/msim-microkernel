@@ -74,7 +74,7 @@ errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
  * @param size Number of bytes to read.
  */
 errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
-        uint32_t offset, uint32_t size) {
+        uint32_t offset, uint32_t size, size_t* bytes_read) {
     return ENOIMPL;
 }
 
@@ -115,7 +115,7 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
  * @param size Number of bytes to write.
  */
 errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
-        const void* buffer, uint32_t offset, uint32_t size) {
+        const void* buffer, uint32_t offset, uint32_t size, size_t* bytes_written) {
     return ENOIMPL;
 }
 
