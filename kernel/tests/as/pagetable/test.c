@@ -118,7 +118,7 @@ static void check_kernel_mapping(uintptr_t root_page_table, uintptr_t kernel_pag
                 get_bit(flags_uxwr, 3), get_bit(flags_uxwr, 2), get_bit(flags_uxwr, 1), get_bit(flags_uxwr, 0));
     } else {
         ktest_assert(flags_uxwr == 0x3,
-                "Kernel memory at 0x%x must be XWR but not U (got 0b%d%d%d%d, expecting 0b0011)",
+                "Kernel memory at 0x%x must be RW without U and X (got 0b%d%d%d%d, expecting 0b0011)",
                 kernel_page,
                 get_bit(flags_uxwr, 3), get_bit(flags_uxwr, 2), get_bit(flags_uxwr, 1), get_bit(flags_uxwr, 0));
     }
