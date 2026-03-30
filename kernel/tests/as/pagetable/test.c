@@ -101,7 +101,7 @@ static int resolve_mapping(uintptr_t root_pt, uintptr_t virtual_page, uintptr_t*
     return ENOENT;
 }
 
-static void check_kernel_mapping(uintptr_t root_page_table, uintptr_t kernel_page) {
+static void check_kernel_mapping(uintptr_t root_page_table, uintptr_t kernel_page, bool needs_executable) {
     uintptr_t phys = 0;
     unsigned int flags_uxwr = 0;
     int err = resolve_mapping(root_page_table, kernel_page, &phys, &flags_uxwr);
@@ -111,9 +111,17 @@ static void check_kernel_mapping(uintptr_t root_page_table, uintptr_t kernel_pag
     ktest_assert(phys == kernel_page,
             "Kernel memory should be identity mapped (page 0x%x mapped to 0x%x)",
             kernel_page, phys);
-    ktest_assert(flags_uxwr == 0x7,
-            "Kernel memory must be XWR but not U (got 0b%d%d%d%d, expecting 0b0111)",
-            get_bit(flags_uxwr, 3), get_bit(flags_uxwr, 2), get_bit(flags_uxwr, 1), get_bit(flags_uxwr, 0));
+    if (needs_executable) {
+        ktest_assert(flags_uxwr == 0x7,
+                "Kernel memory at 0x%x must be XWR but not U (got 0b%d%d%d%d, expecting 0b0111)",
+                kernel_page,
+                get_bit(flags_uxwr, 3), get_bit(flags_uxwr, 2), get_bit(flags_uxwr, 1), get_bit(flags_uxwr, 0));
+    } else {
+        ktest_assert(flags_uxwr == 0x3,
+                "Kernel memory at 0x%x must be RW without U and X (got 0b%d%d%d%d, expecting 0b0011)",
+                kernel_page,
+                get_bit(flags_uxwr, 3), get_bit(flags_uxwr, 2), get_bit(flags_uxwr, 1), get_bit(flags_uxwr, 0));
+    }
 }
 
 void kernel_test(void) {
@@ -130,10 +138,10 @@ void kernel_test(void) {
 
         // Check mappings of kernel pages (at least 1MB of memory)
         for (uintptr_t kernel_page = 0x80000000; kernel_page < 0x80100000; kernel_page += PAGE_SIZE) {
-            check_kernel_mapping(root_page_table, kernel_page);
+            check_kernel_mapping(root_page_table, kernel_page, true);
         }
         // Check mapping of the printer device
-        check_kernel_mapping(root_page_table, 0x90000000);
+        check_kernel_mapping(root_page_table, 0x90000000, false);
 
         // Check user page mappings (checking whole 2G takes too much time, hence
         // we check only up to 0x01000000 which finishes reasonably fast)

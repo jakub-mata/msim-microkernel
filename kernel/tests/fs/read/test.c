@@ -35,10 +35,12 @@ void kernel_test(void) {
 
     char* read_buffer = kmalloc(file_inode.i_size + 1);
     ktest_assert(read_buffer != NULL, "kmalloc failed");
-    int read_bytes = minixfs_read_file(minixfs_get_current(), &file_inode, read_buffer, 0, file_inode.i_size);
-    ktest_assert(read_bytes == (int)file_inode.i_size,
-            "Failed to read complete file content: expected %u bytes, got %d",
-            (unsigned)file_inode.i_size, read_bytes);
+    size_t read_bytes;
+    int read_err = minixfs_read_file(minixfs_get_current(), &file_inode, read_buffer, 0, file_inode.i_size, &read_bytes);
+    ktest_assert_errno(read_err, "minixfs_read_file");
+    ktest_assert(read_bytes == (size_t)file_inode.i_size,
+            "Failed to read complete file content: expected %u bytes, got %u",
+            (unsigned)file_inode.i_size, (unsigned)read_bytes);
 
     read_buffer[read_bytes] = '\0';
     for (size_t i = 0; i < sizeof(TEST_FILE_CONTENT); i++) {

@@ -22,7 +22,7 @@ void kernel_test(void) {
     minixfs_mount(minixfs_get_current());
 
     uint16_t found_ino = 0;
-    int lookup_err = minixfs_lookup(minixfs_get_current(), MINIX_ROOT_INO, "test.txt", &found_ino);
+    errno_t lookup_err = minixfs_lookup(minixfs_get_current(), MINIX_ROOT_INO, "test.txt", &found_ino);
     ktest_assert(lookup_err == 0,
             "lookup('test.txt') failed with %d", lookup_err);
 
@@ -30,8 +30,10 @@ void kernel_test(void) {
     ktest_assert_errno(minixfs_read_inode(minixfs_get_current(), found_ino, &file_inode), "minixfs_read_inode");
 
     char buf[READ_SIZE];
-    int read_bytes = minixfs_read_file(minixfs_get_current(), &file_inode,
-            buf, BOUNDARY_OFFSET - READ_BEFORE, READ_SIZE);
+    size_t read_bytes;
+    errno_t err = minixfs_read_file(minixfs_get_current(), &file_inode,
+            buf, BOUNDARY_OFFSET - READ_BEFORE, READ_SIZE, &read_bytes);
+    ktest_assert_errno(err, "minixfs_read_file");
     ktest_assert(read_bytes == READ_SIZE,
             "Expected to read %d bytes across boundary, got %d", READ_SIZE, read_bytes);
 

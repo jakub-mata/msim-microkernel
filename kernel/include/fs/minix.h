@@ -97,7 +97,7 @@ errno_t minixfs_lookup(minixfs_t* fs, uint16_t dir_ino, const char* name,
 errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode);
 
 errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
-        uint32_t offset, uint32_t size);
+        uint32_t offset, uint32_t size, size_t* bytes_read);
 
 // --- Extension functions ---
 
@@ -106,7 +106,7 @@ errno_t minixfs_write_inode(minixfs_t* fs, uint16_t ino, const minix_inode_t* in
 errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
         uint16_t mode, uint16_t* new_ino);
 errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
-        const void* buffer, uint32_t offset, uint32_t size);
+        const void* buffer, uint32_t offset, uint32_t size, size_t* bytes_written);
 
 errno_t minixfs_mkdir(minixfs_t* fs, uint16_t dir_ino, const char* name,
         uint16_t mode, uint16_t* new_ino);

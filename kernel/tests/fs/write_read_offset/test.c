@@ -27,7 +27,7 @@ void kernel_test(void) {
 
     /* Create file */
     uint16_t file_ino = 0;
-    int create_err = minixfs_create_file(fs, MINIX_ROOT_INO, "offset.txt",
+    errno_t create_err = minixfs_create_file(fs, MINIX_ROOT_INO, "offset.txt",
             MINIX_S_IFREG | MINIX_S_IRWXU, &file_ino);
     ktest_assert(create_err == 0,
             "minixfs_create_file failed with %d", create_err);
@@ -39,8 +39,10 @@ void kernel_test(void) {
     errno_t err = minixfs_read_inode(fs, file_ino, inode);
     ktest_assert_errno(err, "minixfs_read_inode (before write A)");
 
-    int written = minixfs_write_file(fs, inode, CHUNK_A, OFFSET_A, SIZE_A);
-    ktest_assert(written == (int)SIZE_A,
+    size_t written;
+    err = minixfs_write_file(fs, inode, CHUNK_A, OFFSET_A, SIZE_A, &written);
+    ktest_assert_errno(err, "minixfs_write_file (chunk A)");
+    ktest_assert(written == SIZE_A,
             "write chunk A: returned %d, expected %u", written, (unsigned)SIZE_A);
 
     err = minixfs_write_inode(fs, file_ino, inode);
@@ -50,8 +52,9 @@ void kernel_test(void) {
     err = minixfs_read_inode(fs, file_ino, inode);
     ktest_assert_errno(err, "minixfs_read_inode (before write B)");
 
-    written = minixfs_write_file(fs, inode, CHUNK_B, OFFSET_B, SIZE_B);
-    ktest_assert(written == (int)SIZE_B,
+    err = minixfs_write_file(fs, inode, CHUNK_B, OFFSET_B, SIZE_B, &written);
+    ktest_assert_errno(err, "minixfs_write_file (chunk B)");
+    ktest_assert(written == SIZE_B,
             "write chunk B: returned %d, expected %u", written, (unsigned)SIZE_B);
 
     err = minixfs_write_inode(fs, file_ino, inode);
@@ -64,8 +67,10 @@ void kernel_test(void) {
     err = minixfs_read_inode(fs, file_ino, inode);
     ktest_assert_errno(err, "minixfs_read_inode (before read A)");
 
-    int nread = minixfs_read_file(fs, inode, read_buf, OFFSET_A, SIZE_A);
-    ktest_assert(nread == (int)SIZE_A,
+    size_t nread;
+    err = minixfs_read_file(fs, inode, read_buf, OFFSET_A, SIZE_A, &nread);
+    ktest_assert_errno(err, "minixfs_read_file (chunk A)");
+    ktest_assert(nread == SIZE_A,
             "read chunk A: returned %d, expected %u", nread, (unsigned)SIZE_A);
 
     for (size_t i = 0; i < SIZE_A; i++) {
@@ -80,8 +85,8 @@ void kernel_test(void) {
     err = minixfs_read_inode(fs, file_ino, inode);
     ktest_assert_errno(err, "minixfs_read_inode (before read B)");
 
-    nread = minixfs_read_file(fs, inode, read_buf, OFFSET_B, SIZE_B);
-    ktest_assert(nread == (int)SIZE_B,
+    err = minixfs_read_file(fs, inode, read_buf, OFFSET_B, SIZE_B, &nread);
+    ktest_assert(nread == SIZE_B,
             "read chunk B: returned %d, expected %u", nread, (unsigned)SIZE_B);
 
     for (size_t i = 0; i < SIZE_B; i++) {

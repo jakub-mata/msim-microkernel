@@ -21,7 +21,7 @@ void kernel_test(void) {
     uint8_t* sector_buf = kmalloc(DISK_SECTOR_SIZE);
     ktest_assert(sector_buf != NULL, "kmalloc failed");
 
-    err = disk_read_sector(disk, 1, sector_buf);
+    err = disk_read_sector(disk, 2, sector_buf);
     ktest_assert_errno(err, "disk_read_sector(superblock)");
 
     minix_superblock_t* sb = (minix_superblock_t*)sector_buf;
@@ -101,7 +101,9 @@ void kernel_test(void) {
     minix_dirent_t* entries = kmalloc(root_inode.i_size);
     ktest_assert(entries != NULL, "kmalloc failed");
 
-    int bytes = minixfs_read_file(fs, &root_inode, entries, 0, root_inode.i_size);
+    size_t bytes;
+    err = minixfs_read_file(fs, &root_inode, entries, 0, root_inode.i_size, &bytes);
+    ktest_assert_errno(err, "minixfs_read_file(root)");
     ktest_assert((uint32_t)bytes == root_inode.i_size,
             "Failed to read root directory contents");
 

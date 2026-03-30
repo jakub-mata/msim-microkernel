@@ -21,7 +21,7 @@ void kernel_test(void) {
 
     /* Create the file */
     uint16_t file_ino = 0;
-    int create_err = minixfs_create_file(fs, MINIX_ROOT_INO, "data.txt",
+    errno_t create_err = minixfs_create_file(fs, MINIX_ROOT_INO, "data.txt",
             MINIX_S_IFREG | MINIX_S_IRWXU, &file_ino);
     ktest_assert(create_err == 0,
             "minixfs_create_file failed with %d", create_err);
@@ -33,7 +33,9 @@ void kernel_test(void) {
     errno_t err = minixfs_read_inode(fs, file_ino, inode);
     ktest_assert_errno(err, "minixfs_read_inode (before write)");
 
-    int written = minixfs_write_file(fs, inode, WRITE_DATA, 0, WRITE_SIZE);
+    size_t written;
+    err = minixfs_write_file(fs, inode, WRITE_DATA, 0, WRITE_SIZE, &written);
+    ktest_assert_errno(err, "minixfs_write_file");
     ktest_assert(written == (int)WRITE_SIZE,
             "minixfs_write_file returned %d, expected %u",
             written, (unsigned)WRITE_SIZE);
@@ -50,7 +52,9 @@ void kernel_test(void) {
     char* read_buf = kmalloc(WRITE_SIZE);
     ktest_assert(read_buf != NULL, "kmalloc failed");
 
-    int nread = minixfs_read_file(fs, inode, read_buf, 0, WRITE_SIZE);
+    size_t nread;
+    err = minixfs_read_file(fs, inode, read_buf, 0, WRITE_SIZE, &nread);
+    ktest_assert_errno(err, "minixfs_read_file");
     ktest_assert(nread == (int)WRITE_SIZE,
             "minixfs_read_file returned %d, expected %u",
             nread, (unsigned)WRITE_SIZE);
