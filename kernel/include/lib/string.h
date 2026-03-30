@@ -17,4 +17,5 @@ char* strncpy(char* dest, const char* src, size_t n);
 /* Computes the length of a string. */
 size_t strlen(const char* str);
 
+bool strcmp(const char* first, const char* second, size_t length);
 #endif

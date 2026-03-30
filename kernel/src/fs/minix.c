@@ -4,9 +4,14 @@
 #include <drivers/disk.h>
 #include <errno.h>
 #include <fs/minix.h>
+#include <lib/string.h>
 #include <mm/heap.h>
 
 #define UNMOUNT_CLEAN 1
+#define NDIRECT_BLOCKS 7
+#define INDIRECT_IDX 7
+#define DOUBLE_INDRCT_IDX 8
+#define ZONE_UNALLOC 0
 /**
  * 1st block (Sector 0 and 1) ==> Bootloader
  * 2nd block (Sector 2 and 3) ==> Superblock
@@ -15,6 +20,7 @@
 #define MINIXFS_SB_SECTOR 2
 #define MINIXFS_IMAP_SECTOR 4
 #define SECTORS_PER_BLOCK (MINIX_BLOCK_SIZE / DISK_SECTOR_SIZE)
+#define NINDIRECT_PTRS 512
 
 /**
  * Constants for formatting
@@ -25,6 +31,10 @@
 #define MAX_INODES 64
 
 static minixfs_t curr_minix_fs;
+
+inline static void advance_buffer(void* buffer, int by) {
+    buffer = (void*)((uintptr_t)buffer + by);
+}
 
 inline static void read_block(disk_t* disk, uint32_t first_sector, void* storage) {
     uintptr_t storage_cp = (uintptr_t)storage;
@@ -69,7 +79,7 @@ static errno_t minix_fetch_superblock(disk_t* disk, minix_superblock_t* sb) {
         return ENOMEM;
     }
     disk_read_sector(disk, MINIXFS_SB_SECTOR, buffer);
-    *sb = *(minix_superblock_t*) buffer;
+    *sb = *(minix_superblock_t*)buffer;
     kfree(buffer);
     return EOK;
 }
@@ -118,11 +128,10 @@ minixfs_t* minixfs_get_current(void) {
 
 static errno_t bitmaps_init(minixfs_t* fs) {
     errno_t imap_err = minix_fetch_bitmap(
-        fs->disk, 
-        &fs->imap, 
-        MINIXFS_IMAP_SECTOR,
-        fs->sb.s_imap_blocks
-    );
+            fs->disk,
+            &fs->imap,
+            MINIXFS_IMAP_SECTOR,
+            fs->sb.s_imap_blocks);
     if (imap_err != EOK) {
         return imap_err;
     }
@@ -130,11 +139,10 @@ static errno_t bitmaps_init(minixfs_t* fs) {
 
     int zmap_sector = MINIXFS_IMAP_SECTOR + fs->sb.s_imap_blocks * SECTORS_PER_BLOCK;
     errno_t zmap_err = minix_fetch_bitmap(
-        fs->disk,
-        &fs->zmap,
-        zmap_sector,
-        fs->sb.s_zmap_blocks
-    );
+            fs->disk,
+            &fs->zmap,
+            zmap_sector,
+            fs->sb.s_zmap_blocks);
     if (zmap_err != EOK) {
         return zmap_err;
     }
@@ -145,7 +153,7 @@ static errno_t bitmaps_init(minixfs_t* fs) {
 /**
  * Mount an existing MinixFS filesystem from disk.
  */
-errno_t minixfs_mount(minixfs_t* fs) { 
+errno_t minixfs_mount(minixfs_t* fs) {
     panic_if(fs == NULL || fs->disk == NULL, "Received null when disk_t* expected.");
 
     // Fetch && Validate the Superblock
@@ -155,8 +163,8 @@ errno_t minixfs_mount(minixfs_t* fs) {
     }
     if (!is_sb_valid(&fs->sb) || !was_cleanly_unmounted(&fs->sb)) {
         return EDISK;
-    } 
-    
+    }
+
     // Fetch && Initiate bitmaps
     errno_t bm_err = bitmaps_init(fs);
     if (bm_err != EOK) {
@@ -184,10 +192,10 @@ void minixfs_unmount(minixfs_t* fs) {
 
 static errno_t setup_superblock(disk_t* disk) {
     int metadata_blocks = 1 // Bootloader
-        + 1                 // Superblock
-        + IMAP_BLOCKS
-        + ZMAP_BLOCKS
-        + ITBL_BLOCKS;
+            + 1 // Superblock
+            + IMAP_BLOCKS
+            + ZMAP_BLOCKS
+            + ITBL_BLOCKS;
     int nzones = (disk_get_size(disk) / MINIX_BLOCK_SIZE);
     if (nzones - metadata_blocks <= 0) {
         dprintk("Disk not large enough for minixfs format");
@@ -207,9 +215,19 @@ static errno_t setup_superblock(disk_t* disk) {
     return EOK;
 }
 
-inline static void format_block(disk_t* disk, uint32_t sector) {
-    int null_space[MINIX_BLOCK_SIZE / sizeof(int)] = {0};
+inline static void format_block(disk_t* disk, uint32_t sector, int* null_space) {
     write_block(disk, sector, null_space);
+}
+
+inline static int* create_nullspace(size_t size) {
+    int* null_space = (int*)kmalloc(size);
+    if (null_space == NULL) {
+        return NULL;
+    }
+    for (unsigned i = 0; i < MINIX_BLOCK_SIZE / sizeof(int); ++i) {
+        *(null_space+i) = 0;
+    }
+    return null_space;
 }
 
 /**
@@ -224,15 +242,41 @@ errno_t minixfs_format(disk_t* disk) {
     if (err != EOK) {
         return err;
     }
-    
+
     // Format all metadata blocks after the superblock (IMAP, ZMAP, Inodes)
     uint32_t total_metadata_sectors = (IMAP_BLOCKS + ZMAP_BLOCKS + ITBL_BLOCKS) * SECTORS_PER_BLOCK;
-    for (uint32_t i = 0; i < total_metadata_sectors; i += SECTORS_PER_BLOCK) {
-        format_block(disk, MINIXFS_IMAP_SECTOR + i);
+    int* null_space = create_nullspace(MINIX_BLOCK_SIZE);
+    if (null_space == NULL) {
+        return ENOMEM;
     }
+    for (uint32_t i = 0; i < total_metadata_sectors; i += SECTORS_PER_BLOCK) {
+        format_block(disk, MINIXFS_IMAP_SECTOR + i, null_space);
+    }
+    kfree(null_space);
 
     // Leave data be (a sneaky backdoor for data extraction)
     return EOK;
+}
+
+inline static uint32_t get_inode_table_block(minixfs_t* fs) {
+    return (MINIXFS_IMAP_SECTOR / SECTORS_PER_BLOCK)
+            + (fs->imap.length / MINIX_BLOCK_SIZE) // Sizeof imap in blocks
+            + (fs->zmap.length / MINIX_BLOCK_SIZE); // Sizeof zmap in blocks
+}
+
+inline static bool filename_cmp(minix_dirent_t* entry, const char* name) {
+    return strcmp(entry->name, name, MINIX_NAME_LEN);
+}
+
+static errno_t find_first_match(const char* name, void* dir_content, size_t content_size, uint16_t* result_ino) {
+    minix_dirent_t* curr_entry = (minix_dirent_t*)dir_content;
+    for (size_t i = 0; i < content_size / sizeof(minix_dirent_t); ++i) {
+        if (filename_cmp(curr_entry, name)) {
+            *result_ino = curr_entry->inode;
+        }
+        curr_entry++;
+    }
+    return ENOIND;
 }
 
 /** Look up a name in a directory and return the inode number of the corresponding entry.
@@ -244,14 +288,159 @@ errno_t minixfs_format(disk_t* disk) {
  */
 errno_t minixfs_lookup(minixfs_t* fs, uint16_t dir_ino, const char* name,
         uint16_t* result_ino) {
-    return ENOIMPL;
+    minix_inode_t dir;
+    errno_t err = minixfs_read_inode(fs, dir_ino, &dir);
+    if (err != EOK) {
+        return err;
+    }
+    if ((dir.i_mode & MINIX_S_IFDIR) == 0) {
+        return ENODIR;
+    }
+    void* dir_content = kmalloc(dir.i_size);
+    if (dir_content == NULL) {
+        return ENOMEM;
+    }
+    minixfs_read_file(fs, &dir, dir_content, 0, dir.i_size);
+    err = find_first_match(name, dir_content, dir.i_size, result_ino);
+    kfree(dir_content);
+    if (err != EOK) {
+        return err;
+    }
+    return EOK;
 }
 
 /**
  * Read the inode with the given number from disk into the provided structure.
  */
 errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
-    return ENOIMPL;
+    if (!bitmap_is_set(&fs->imap, ino - 1) || ino > MAX_INODES) {
+        return ENOIND;
+    }
+    // Assuming our formatting
+    void* table_buffer = kmalloc(MINIX_BLOCK_SIZE * ITBL_BLOCKS);
+    if (table_buffer == NULL) {
+        return ENOMEM;
+    }
+    read_blocks(fs->disk, get_inode_table_block(fs) * SECTORS_PER_BLOCK, table_buffer, ITBL_BLOCKS);
+    uintptr_t inode_addr = (uintptr_t)table_buffer + (ino - 1) * sizeof(minix_inode_t);
+    *inode = *(minix_inode_t*)inode_addr;
+    kfree(table_buffer);
+    return EOK;
+}
+
+inline static void memcpy(void* dest, void* src, size_t n) {
+    uint8_t* p = (uint8_t*)src;
+    uint8_t* dest_byte = (uint8_t*)dest;
+    for (size_t i = 0; i < n; ++i) {
+        *dest_byte = *p;
+        dest_byte++;
+        p++;
+    }
+}
+
+static errno_t fetch_zone_remainder(disk_t* disk, uint32_t zone, uint32_t offset, void* buffer) {
+    if (offset == 0) {
+        return EOK;
+    }
+    void* cpy_buffer = kmalloc(offset);
+    if (cpy_buffer == NULL) {
+        return ENOMEM;
+    }
+    read_block(disk, zone, cpy_buffer);
+    memcpy(buffer, cpy_buffer, offset);
+    return EOK;
+}
+
+/**
+ * Loads contents of a zone (size of a block) to a buffer and advances the buffer.
+ */
+inline static void load_zone(minixfs_t* fs, uint32_t sector, void* buffer) {
+    read_block(fs->disk, sector, buffer);
+    advance_buffer(buffer, MINIX_BLOCK_SIZE);
+}
+
+inline static bool is_allocated(uint16_t pointer) {
+    return pointer == 0;
+}
+
+typedef struct {
+    uint32_t nzones;
+    uint16_t remainder_bytes;
+} file_length_t;
+
+static inline file_length_t analyze_file_length(uint32_t size) {
+    return (file_length_t){
+        .nzones = size / MINIX_BLOCK_SIZE,
+        .remainder_bytes = size % MINIX_BLOCK_SIZE
+    };
+}
+
+static inline void file_length_reduce(file_length_t* file_length, uint32_t nzones) {
+    if (nzones > file_length->nzones) {
+        nzones = file_length->nzones;
+        file_length->remainder_bytes = 0;
+    }
+    file_length->nzones -= nzones;
+}
+
+static inline bool file_length_is_empty(file_length_t* file_length) {
+    return file_length->nzones == 0 && file_length->remainder_bytes == 0;
+}
+
+/**
+ * Follows a list of zone pointers and loads their contents to a buffer.
+ * 
+ * @param fs: minix fs
+ * @param pointers: an array of direct zone pointers
+ * @param npointers: the amount of pointers
+ * @param buffer: the buffer to load the zone contents to
+ */
+static errno_t follow_direct(minixfs_t* fs, uint16_t* pointers, size_t npointers,
+    void* buffer, file_length_t length) {
+    for (size_t i = 0; i < npointers; ++i) {
+        if (length.nzones == 0) {
+            return fetch_zone_remainder(fs->disk, *pointers, length.remainder_bytes, buffer);
+        }
+        if (!is_allocated(*pointers)) {
+            return ENOENT;
+        }
+        load_zone(fs, *pointers, buffer);
+        pointers++;
+        length.nzones--;
+    }
+    return EOK;
+}
+
+static errno_t follow_indirect_block(minixfs_t* fs, uint16_t sector, void* data_buffer,
+    file_length_t length) {
+    /* Allocation happens now because premature allocation might not be needed */
+    uint16_t* pointer_buffer = (uint16_t*)kmalloc(MINIX_BLOCK_SIZE);
+    if (pointer_buffer == NULL) {
+        return ENOMEM;
+    }
+    read_block(fs->disk, sector, (void*)pointer_buffer);
+    errno_t err = follow_direct(fs, pointer_buffer, NINDIRECT_PTRS, data_buffer, length);
+    kfree(pointer_buffer);
+    return err;
+}
+
+static errno_t follow_double_indirect(minixfs_t* fs, uint16_t sector, void* data_buffer,
+    file_length_t length) {
+    uint16_t* ptr_buffer = (uint16_t*)kmalloc(MINIX_BLOCK_SIZE);
+    if (ptr_buffer == NULL) {
+        return ENOMEM;
+    }
+    read_block(fs->disk, sector, (void*)ptr_buffer);
+    for (int i = 0; i < NINDIRECT_PTRS; ++i) {
+        errno_t err = follow_indirect_block(fs, *ptr_buffer, data_buffer, length);
+        if (err != EOK) {
+            kfree(ptr_buffer);
+            return err;
+        }
+        ptr_buffer++;
+    }
+    kfree(ptr_buffer);
+    return EOK;
 }
 
 /** Read data from a file represented by the given inode into the provided buffer.
@@ -264,7 +453,40 @@ errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
  */
 errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
         uint32_t offset, uint32_t size, size_t* bytes_read) {
-    return ENOIMPL;
+    if (fs == NULL || inode == NULL || buffer == NULL) {
+        return EINVAL;
+    }
+    if (offset + size > inode->i_size) {
+        return EINVAL;
+    }
+    file_length_t file_length = analyze_file_length(size);
+
+    // inode->i_zone[0..6] (direct zones)
+    errno_t err = follow_direct(fs, inode->i_zone, INDIRECT_IDX, buffer, file_length);
+    if (err != EOK) {
+        return err;
+    }
+    file_length_reduce(&file_length, INDIRECT_IDX);
+    if (file_length_is_empty(&file_length)) {
+        return EOK;
+    }
+
+    // inode->i_zone[7] (indirect zone)
+    err = follow_indirect_block(fs, inode->i_zone[INDIRECT_IDX], buffer, file_length);
+    if (err != EOK) {
+        return err;
+    }
+    file_length_reduce(&file_length, NINDIRECT_PTRS);
+    if (file_length_is_empty(&file_length)) {
+        return EOK;
+    }
+
+    // inode->i_zone[8] (double indirect zones)
+    err = follow_double_indirect(fs, inode->i_zone[INDIRECT_IDX], buffer, file_length);
+    if (err != EOK) {
+        return err;
+    }
+    return EOK;
 }
 
 /*

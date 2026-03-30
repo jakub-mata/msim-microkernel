@@ -30,3 +30,14 @@ size_t strlen(const char* str) {
         ++i;
     return i;
 }
+
+bool strcmp(const char* first, const char* second, size_t length) {
+    for (size_t idx = 0; idx < length; ++idx) {
+        if (first != second) {
+            return false;
+        }
+        first++;
+        second++;
+    }
+    return true;
+}

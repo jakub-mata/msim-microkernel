@@ -17,7 +17,9 @@ typedef enum {
     EINVAL = 7,
     ETHRLIM = 8,
     EFAULT = 9,
-    EDISK = 10
+    EDISK = 10,
+    ENOIND = 11,
+    ENODIR = 12,
 } errno_t;
 
 static inline const char* errno_as_str(errno_t err) {
@@ -44,6 +46,10 @@ static inline const char* errno_as_str(errno_t err) {
         return "bad address";
     case EDISK:
         return "disk error";
+    case ENOIND:
+        return "no such inode";
+    case ENODIR:
+        return "no such directory";
     default:
         return "unknown error";
     }
