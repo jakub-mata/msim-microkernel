@@ -12,23 +12,29 @@
 #define INDIRECT_IDX 7
 #define DOUBLE_INDRCT_IDX 8
 #define ZONE_UNALLOC 0
-/**
- * 1st block (Sector 0 and 1) ==> Bootloader
- * 2nd block (Sector 2 and 3) ==> Superblock
- * 3rd block (Sector 4 and 5...) ==> IMAP
- */
-#define MINIXFS_SB_SECTOR 2
-#define MINIXFS_IMAP_SECTOR 4
-#define SECTORS_PER_BLOCK (MINIX_BLOCK_SIZE / DISK_SECTOR_SIZE)
-#define NINDIRECT_PTRS 512
 
 /**
  * Constants for formatting
  */
 #define IMAP_BLOCKS 1
-#define ZMAP_BLOCKS 1
+#define ZMAP_BLOCKS 2
 #define ITBL_BLOCKS 2
 #define MAX_INODES 64
+
+/**
+ * 1st block (Sector 0 and 1) ==> Bootloader
+ * 2nd block (Sector 2 and 3) ==> Superblock
+ * 3rd block (Sector 4 and 5...) ==> IMAP
+ */
+#define SECTORS_PER_BLOCK (MINIX_BLOCK_SIZE / DISK_SECTOR_SIZE)
+#define MINIXFS_SB_SECTOR 2
+#define MINIXFS_IMAP_SECTOR 4
+#define MINIXFS_ZMAP_SECTOR (MINIXFS_IMAP_SECTOR + IMAP_BLOCKS * SECTORS_PER_BLOCK)
+#define MINIXFS_ITBL_SECTOR (MINIXFS_ZMAP_SECTOR + ZMAP_BLOCKS * SECTORS_PER_BLOCK)
+#define MINIXFS_DATA_ZONE_SECTOR (MINIXFS_ITBL_SECTOR + ITBL_BLOCKS * SECTORS_PER_BLOCK)
+#define MINIXFS_DATA_ZONE (MINIXFS_DATA_ZONE_SECTOR / SECTORS_PER_BLOCK)
+#define NINDIRECT_PTRS 512
+
 
 static minixfs_t curr_minix_fs;
 
@@ -94,7 +100,8 @@ inline static errno_t minix_fetch_bitmap(disk_t* disk, bitmap_t* bitmap, uint32_
         return ENOMEM;
     }
     read_blocks(disk, sector, storage, block_amount);
-    bitmap_init(bitmap, MINIX_BLOCK_SIZE * block_amount, storage);
+    bitmap->data = storage;
+    bitmap->length = MINIX_BLOCK_SIZE * block_amount;
     return EOK;
 }
 
@@ -115,8 +122,10 @@ inline static bool was_cleanly_unmounted(minix_superblock_t* sb) {
  */
 errno_t minixfs_init(disk_t* disk) {
     panic_if(disk == NULL, "Received NULL when disk_t* expected.");
-    curr_minix_fs.disk = disk;
-    return minixfs_mount(&curr_minix_fs);
+    curr_minix_fs = (minixfs_t) {
+        .disk = disk
+    };
+    return EOK;
 }
 
 /**
@@ -137,11 +146,10 @@ static errno_t bitmaps_init(minixfs_t* fs) {
     }
     fs->imap_data = fs->imap.data;
 
-    int zmap_sector = MINIXFS_IMAP_SECTOR + fs->sb.s_imap_blocks * SECTORS_PER_BLOCK;
     errno_t zmap_err = minix_fetch_bitmap(
             fs->disk,
             &fs->zmap,
-            zmap_sector,
+            MINIXFS_ZMAP_SECTOR,
             fs->sb.s_zmap_blocks);
     if (zmap_err != EOK) {
         return zmap_err;
@@ -190,28 +198,23 @@ void minixfs_unmount(minixfs_t* fs) {
     indicate_successful_unmounting(fs);
 }
 
-static errno_t setup_superblock(disk_t* disk) {
-    int metadata_blocks = 1 // Bootloader
-            + 1 // Superblock
-            + IMAP_BLOCKS
-            + ZMAP_BLOCKS
-            + ITBL_BLOCKS;
+static errno_t setup_superblock(disk_t* disk, minix_superblock_t* sb) {
     int nzones = (disk_get_size(disk) / MINIX_BLOCK_SIZE);
-    if (nzones - metadata_blocks <= 0) {
+    if (nzones - MINIXFS_DATA_ZONE <= 0) {
         dprintk("Disk not large enough for minixfs format");
         return EDISK;
     }
-    int firstdatazone = metadata_blocks; // Counting from zero
-    const minix_superblock_t sb = {
+    *sb = (minix_superblock_t){
         .s_ninodes = MAX_INODES,
         .s_nzones = nzones,
         .s_imap_blocks = IMAP_BLOCKS,
         .s_zmap_blocks = ZMAP_BLOCKS,
-        .s_firstdatazone = firstdatazone,
+        .s_firstdatazone = MINIXFS_DATA_ZONE,
         .s_magic = MINIX_MAGIC,
-        .s_state = 1
+        .s_state = 1,
+        .s_max_size = MINIX_BLOCK_SIZE * (INDIRECT_IDX + NINDIRECT_PTRS),
+        .s_log_zone_size = 0
     };
-    disk_write_sector(disk, MINIXFS_SB_SECTOR, &sb);
     return EOK;
 }
 
@@ -230,6 +233,62 @@ inline static int* create_nullspace(size_t size) {
     return null_space;
 }
 
+inline static void set_root_imap_entry(disk_t* disk, int* null_space) {
+    *null_space = 0x01; // LSb-first
+    disk_write_sector(disk, MINIXFS_IMAP_SECTOR, null_space);
+    *null_space = 0x00; // back to initial state
+}
+
+inline static void set_root_zmap_entry(disk_t* disk, int* null_space) {
+    assert(MINIXFS_DATA_ZONE == 7 && "invalid data zone count");
+    *null_space = 0xFF; // first 8 bits set
+    disk_write_sector(disk, MINIXFS_IMAP_SECTOR + IMAP_BLOCKS * SECTORS_PER_BLOCK, null_space);
+    *null_space = 0x00; // back to initial state
+}
+
+inline static void populate_root_dir(disk_t* disk, minix_superblock_t* sb, void* null_space) {
+    minix_dirent_t* root_dir_data = (minix_dirent_t*)null_space;
+    *root_dir_data = (minix_dirent_t){
+        .inode = 1,
+        .name = {'.', '\0'}
+    };
+    root_dir_data++;
+    *root_dir_data = (minix_dirent_t){
+        .name = {'.', '.', '\0'},
+        .inode = 1
+    };
+    root_dir_data--;
+    write_block(disk, sb->s_firstdatazone * SECTORS_PER_BLOCK, (void*)root_dir_data);
+}
+
+inline static void setup_root_inode(minix_inode_t* inode, minix_superblock_t* sb) {
+    *inode = (minix_inode_t) {
+        .i_mode = MINIX_S_IFDIR | MINIX_S_IRWXU | MINIX_S_IRGRP | MINIX_S_IXGRP | MINIX_S_IRUSR | MINIX_S_IXUSR, // Dir | 755
+        .i_nlinks = 2, // . and ..
+        .i_size = 2 * sizeof(minix_dirent_t), // . and ..
+        .i_zone = {sb->s_firstdatazone}
+    };
+}
+
+static void write_root(disk_t* disk, minix_superblock_t* sb, int* null_space) {
+    set_root_imap_entry(disk, null_space);
+    set_root_zmap_entry(disk, null_space);
+
+    minix_inode_t root_inode;
+    setup_root_inode(&root_inode, sb);
+    *(minix_inode_t*)null_space = root_inode;
+    write_block(disk, MINIXFS_ITBL_SECTOR, null_space);
+
+    populate_root_dir(disk, sb, null_space);
+}
+
+inline static void disk_metadata_clear(disk_t* disk, int* null_space) {
+    uint32_t total_metadata_sectors = (IMAP_BLOCKS + ZMAP_BLOCKS + ITBL_BLOCKS) * SECTORS_PER_BLOCK;
+    for (uint32_t i = 0; i < total_metadata_sectors; i += SECTORS_PER_BLOCK) {
+        format_block(disk, MINIXFS_IMAP_SECTOR + i, null_space);
+    }
+}
+
 /**
  * Format the given disk with a new MinixFS filesystem.
  *
@@ -238,22 +297,20 @@ inline static int* create_nullspace(size_t size) {
  * and used.
  */
 errno_t minixfs_format(disk_t* disk) {
-    errno_t err = setup_superblock(disk);
+    minix_superblock_t sb;
+    errno_t err = setup_superblock(disk, &sb);
     if (err != EOK) {
         return err;
     }
+    disk_write_sector(disk, MINIXFS_SB_SECTOR, &sb);
 
-    // Format all metadata blocks after the superblock (IMAP, ZMAP, Inodes)
-    uint32_t total_metadata_sectors = (IMAP_BLOCKS + ZMAP_BLOCKS + ITBL_BLOCKS) * SECTORS_PER_BLOCK;
     int* null_space = create_nullspace(MINIX_BLOCK_SIZE);
     if (null_space == NULL) {
         return ENOMEM;
     }
-    for (uint32_t i = 0; i < total_metadata_sectors; i += SECTORS_PER_BLOCK) {
-        format_block(disk, MINIXFS_IMAP_SECTOR + i, null_space);
-    }
+    disk_metadata_clear(disk, null_space);
+    write_root(disk, &sb, null_space);
     kfree(null_space);
-
     // Leave data be (a sneaky backdoor for data extraction)
     return EOK;
 }
@@ -297,7 +354,7 @@ errno_t minixfs_lookup(minixfs_t* fs, uint16_t dir_ino, const char* name,
         return ENODIR;
     }
     void* dir_content = kmalloc(dir.i_size);
-    if (dir_content == NULL) {
+    if (dir_content == NULL){
         return ENOMEM;
     }
     size_t bytes_read = 0;
@@ -319,6 +376,7 @@ errno_t minixfs_lookup(minixfs_t* fs, uint16_t dir_ino, const char* name,
  */
 errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
     if (!bitmap_is_set(&fs->imap, ino - 1) || ino > MAX_INODES || ino == 0) {
+        dprintk("%d\n", ino);
         return ENOIND;
     }
     // Assuming our formatting
@@ -343,7 +401,7 @@ inline static void memcpy(void* dest, void* src, size_t n) {
     }
 }
 
-static errno_t fetch_zone_remainder(disk_t* disk, uint32_t zone, uint32_t from, uint32_t size, void** buffer) {
+static errno_t fetch_zone_remainder(disk_t* disk, uint32_t zone, uint32_t from, uint32_t size, void** buffer, size_t* bytes_read) {
     if (size == 0) {
         return EOK;
     }
@@ -351,11 +409,12 @@ static errno_t fetch_zone_remainder(disk_t* disk, uint32_t zone, uint32_t from, 
     if (cpy_buffer == NULL) {
         return ENOMEM;
     }
-    read_block(disk, zone, cpy_buffer);
+    read_block(disk, zone * SECTORS_PER_BLOCK, cpy_buffer);
     void* cpy_buffer_shift = (void*)((uintptr_t)cpy_buffer + from);
-    memcpy(buffer, cpy_buffer_shift, size);
+    memcpy(*buffer, cpy_buffer_shift, size);
     advance_buffer(buffer, size);
     kfree(cpy_buffer);
+    *bytes_read += size;
     return EOK;
 }
 
@@ -406,11 +465,10 @@ static inline errno_t handle_zone_one_shift(disk_t* disk, uint16_t* ptrs, void**
     if (length->zone_one_shift == 0) {
         return EOK;
     }
-    errno_t err = fetch_zone_remainder(disk, *ptrs, length->zone_one_shift, MINIX_BLOCK_SIZE - length->zone_one_shift, buffer);
+    errno_t err = fetch_zone_remainder(disk, *ptrs, length->zone_one_shift, MINIX_BLOCK_SIZE - length->zone_one_shift, buffer, bytes_read);
     if (err != EOK) {
         return err;
     }
-    bytes_read += MINIX_BLOCK_SIZE - length->zone_one_shift;
     length->zone_one_shift = 0;
     length->nzones--;
     ptrs++;
@@ -441,7 +499,7 @@ static errno_t follow_direct(minixfs_t* fs, uint16_t* ptrs, void** buffer,
         length.nzones--;
         ptrs++;
     }
-    return fetch_zone_remainder(fs->disk, *ptrs, 0, length.remainder_bytes, buffer);
+    return fetch_zone_remainder(fs->disk, *ptrs, 0, length.remainder_bytes, buffer, bytes_read);
 }
 
 inline static errno_t handle_indirect_shift(minixfs_t* fs, uint16_t* ptrs, uint16_t* ptrs_buffer,
@@ -556,7 +614,7 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
         return EINVAL;
     }
     file_length_t file_length = analyze_file_length(size, offset);
-
+    dprintk("Zone one: %d; NZones: %d;Remainder: %d\n", file_length.zone_one, file_length.nzones, file_length.remainder_bytes);
     // inode->i_zone[0..6] (direct zones)
     if (file_length.zone_one < INDIRECT_IDX) {
         errno_t err = follow_direct(
@@ -566,7 +624,7 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
                 (file_length_t) {
                         .zone_one = file_length.zone_one,
                         .nzones = INDIRECT_IDX - file_length.zone_one <= file_length.nzones ? INDIRECT_IDX - file_length.zone_one : file_length.nzones,
-                        .remainder_bytes = INDIRECT_IDX - file_length.zone_one <= file_length.nzones ? file_length.remainder_bytes : 0,
+                        .remainder_bytes = INDIRECT_IDX - file_length.zone_one <= file_length.nzones ? 0 : file_length.remainder_bytes,
                         .zone_one_shift = file_length.zone_one_shift },
                 bytes_read);
         if (err != EOK) {
@@ -622,7 +680,7 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
  * given inode number.
  */
 errno_t minixfs_write_inode(minixfs_t* fs, uint16_t ino, const minix_inode_t* inode) {
-    return ENOIMPL;
+    return ENOIMPL; 
 }
 
 /** Create a new file with the given name and mode in the specified directory.
