@@ -27,14 +27,6 @@ inline static minixfs_t mock_minixfs_create(disk_t* disk) {
     };
 }
 
-inline static uint32_t calculate_itbl_size(size_t ninodes) {
-    uint32_t itbl_size = (ninodes / (MINIX_BLOCK_SIZE / sizeof(minix_inode_t)));
-    if (ninodes % (MINIX_BLOCK_SIZE / sizeof(minix_inode_t)) != 0) {
-        itbl_size++;
-    }
-    return itbl_size;
-}
-
 /**
  * Allocates buffer of DISK_SECTOR_SIZE (might ENOMEM), cast the beginning
  * of to minix_superblock_t.
@@ -333,15 +325,11 @@ errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
         return ENOIND;
     }
     // Assuming our formatting
-    uint32_t itbl_start = MINIXFS_IMAP_BLOCK + fs->sb.s_imap_blocks + fs->sb.s_zmap_blocks;
-    uint32_t itbl_size = calculate_itbl_size(fs->sb.s_ninodes);
-    minix_inode_t* table_buffer = kmalloc(itbl_size * MINIX_BLOCK_SIZE);
+    minix_inode_t* table_buffer = kmalloc(MINIX_BLOCK_SIZE);
     if (table_buffer == NULL) {
         return ENOMEM;
     }
-    minix_read_nblocks(fs, itbl_start, itbl_size, table_buffer);
-    table_buffer += (ino - 1); // Move to the respective inode entry
-    *inode = *table_buffer;
+    minix_read_itbl_entry(fs, ino, inode, table_buffer);
     kfree(table_buffer);
     return EOK;
 }
@@ -605,8 +593,7 @@ errno_t minixfs_write_inode(minixfs_t* fs, uint16_t ino, const minix_inode_t* in
         return EINVAL;
     }
     // Expecting the caller knows about potential overwriting
-    uint32_t itbl_size = calculate_itbl_size(fs->sb.s_ninodes);
-    minix_inode_t* itbl_buffer = kmalloc(MINIX_BLOCK_SIZE * itbl_size);
+    minix_inode_t* itbl_buffer = kmalloc(MINIX_BLOCK_SIZE);
     if (itbl_buffer == NULL) {
         return ENOMEM;
     }

@@ -5,6 +5,11 @@
 #include <lib/string.h>
 #include <mm/heap.h>
 
+inline static uint32_t calculate_itbl_block(minix_superblock_t* sb, uint16_t ino) {
+    uint32_t itbl_start = MINIXFS_IMAP_BLOCK + sb->s_imap_blocks + sb->s_zmap_blocks;
+    uint32_t block_offset = (ino - 1) / MINIX_BLOCK_SIZE / sizeof(minix_inode_t);
+    return itbl_start + block_offset;
+}
 
 void minix_read_block(minixfs_t* fs, uint32_t block, void* block_buffer) {
     uintptr_t storage_cp = (uintptr_t)block_buffer;
@@ -57,15 +62,18 @@ void minix_set_zmap(minixfs_t* fs, uint16_t zone) {
 }
 
 void minix_fill_itbl(minixfs_t* fs, uint16_t ino, const minix_inode_t* inode, minix_inode_t* itbl_buffer) {
-    uint32_t itbl_start = MINIXFS_IMAP_BLOCK + fs->sb.s_imap_blocks + fs->sb.s_zmap_blocks;
-    uint32_t itbl_size = (fs->sb.s_ninodes / (MINIX_BLOCK_SIZE / sizeof(minix_inode_t)));
-    if (fs->sb.s_ninodes % (MINIX_BLOCK_SIZE / sizeof(minix_inode_t)) != 0) {
-        itbl_size++;
-    }
-    minix_read_nblocks(fs, itbl_start, itbl_size, itbl_buffer);
+    uint32_t itbl_block = calculate_itbl_block(&fs->sb, ino);
+    minix_read_block(fs, itbl_block, itbl_buffer);
     itbl_buffer += ino - 1;
     *itbl_buffer = *inode; 
-    minix_write_nblocks(fs, itbl_start, itbl_size, itbl_buffer);
+    minix_write_block(fs, itbl_block, itbl_buffer);
+}
+
+void minix_read_itbl_entry(minixfs_t* fs, uint16_t ino, minix_inode_t* inode, minix_inode_t* itbl_buffer) {
+    uint32_t itbl_block = calculate_itbl_block(&fs->sb, ino);
+    minix_read_block(fs, itbl_block, itbl_buffer);
+    itbl_buffer += (ino - 1) % (MINIX_BLOCK_SIZE / sizeof(minix_inode_t));
+    *inode = *itbl_buffer;
 }
 
 void minix_read_zone(minixfs_t* fs, uint16_t zone, void* zone_buffer) {

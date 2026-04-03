@@ -49,7 +49,7 @@ int setup_first_header(list_t* heap_blocks, uintptr_t heap_start, uintptr_t heap
     //     return 2;
     heap_header_t first_header;
     heap_header_init(&first_header);
-    first_header.size = size;
+    first_header.size = size - sizeof(heap_header_t);
 
     // Write header at the beginning of the heap
     (*(heap_header_t*)heap_start) = first_header;
@@ -116,7 +116,6 @@ static heap_header_t* split_free_block(heap_header_t* block, size_t required_siz
 void* kmalloc_firstfit(list_t* heap_blocks, size_t size) {
     if (list_is_empty(heap_blocks))
         return NULL;
-
     list_foreach(*heap_blocks, heap_header_t, link, block) {
         if (is_block_available(block, size)) {
 #ifdef DEBUG_HEAP
