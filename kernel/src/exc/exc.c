@@ -82,7 +82,6 @@ static void handle_page_fault(exc_context_t* exc_context) {
     }
 
     unative_t faulting_address = exc_context->stval;
-    dprintk("Handling page fault at %p\n", faulting_address);
     uint8_t flags = PTE_V | PTE_U | PTE_R | PTE_W | PTE_X;
     errno_t err = as_try_map(current_thread->as, faulting_address, flags);
     switch (err) {
@@ -114,7 +113,7 @@ static void handle_page_fault(exc_context_t* exc_context) {
         }
         break;
     case EOK:
-        dprintk("Successfully mapped required page for %p of thread %s.\n", faulting_address, current_thread->name);
+        //dprintk("Successfully mapped required page for %p of thread %s.\n", faulting_address, current_thread->name);
         break;
     default:
         dprintk("Unknown error response from as_try_map. Entering debugger.\n");

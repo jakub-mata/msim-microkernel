@@ -126,12 +126,7 @@ static void copy_memory(uintptr_t destination, uintptr_t source, size_t n) {
 
 static void* entry(void* data) {
     copy_memory(0x4000, PROCESS_IMAGE_START + 0x4000, PROCESS_IMAGE_SIZE - 0x4000);
-    dprintk("ENTRY=%p IMAGE_START=%p IMAGE_SIZE=%x",
-            (void*)PROCESS_ENTRY_POINT,
-            (void*)PROCESS_IMAGE_START,
-            PROCESS_IMAGE_SIZE);
     cpu_jump_to_userspace(USER_STACK_START + USER_STACK_PAGES * PAGE_SIZE, (uintptr_t)PROCESS_ENTRY_POINT);
-    dprintk("KONEC");
     return NULL;
 }
 

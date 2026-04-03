@@ -365,7 +365,6 @@ static inline bool is_user_address(as_t* as, uintptr_t va) {
 errno_t as_try_map(as_t* as, uintptr_t addr_virt, uint8_t flags) {
     if (as == NULL)
         return EINVAL;
-    dprintk("PRINTNG TESTING MAPPING ADDRESS: size=%x, address=%p.", as->size, addr_virt);
     if (is_nullpage(addr_virt)) {
         dprintk("Accessing nullpage at %p.", (void*)addr_virt);
         return EFAULT;
