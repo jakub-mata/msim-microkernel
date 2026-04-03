@@ -37,6 +37,7 @@ void minix_write_nblocks(minixfs_t* fs, uint32_t first_block, size_t n, const vo
 void minix_set_imap(minixfs_t* fs, uint16_t ino);
 void minix_set_zmap(minixfs_t* fs, uint16_t zone);
 void minix_fill_itbl(minixfs_t* fs, uint16_t ino, const minix_inode_t* inode, minix_inode_t* itbl_buffer);
+void minix_read_itbl_entry(minixfs_t* fs, uint16_t ino, minix_inode_t* inode, minix_inode_t* itbl_buffer);
 
 void minix_read_zone(minixfs_t* fs, uint16_t zone, void* zone_buffer);
 void minix_write_zone(minixfs_t* fs, uint16_t zone, const void* zone_buffer);
