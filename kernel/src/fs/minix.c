@@ -283,7 +283,7 @@ static errno_t find_first_match(const char* name, void* dir_content, size_t cont
     for (size_t i = 0; i < content_size / sizeof(minix_dirent_t); ++i) {
         if (strcmp(curr_entry->name, name, MINIX_NAME_LEN)) {
             *result_ino = curr_entry->inode;
-            break;
+            return EOK;
         }
         curr_entry++;
     }

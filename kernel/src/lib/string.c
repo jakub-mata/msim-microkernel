@@ -1,4 +1,5 @@
 #include <lib/string.h>
+#include <lib/print.h>
 
 /** Mimics strncpy of the standard library.
  *
@@ -33,8 +34,11 @@ size_t strlen(const char* str) {
 
 bool strcmp(const char* first, const char* second, size_t length) {
     for (size_t idx = 0; idx < length; ++idx) {
-        if (first != second) {
+        if (*first != *second) {
             return false;
+        }
+        if (*first == '\0') {
+            break;
         }
         first++;
         second++;

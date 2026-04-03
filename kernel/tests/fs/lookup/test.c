@@ -13,7 +13,7 @@
 
 void kernel_test(void) {
     ktest_start("fs/lookup");
-
+    minixfs_init(disk_get_current());
     minixfs_mount(minixfs_get_current());
 
     uint16_t found_ino = 0;
