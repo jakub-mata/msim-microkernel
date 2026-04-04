@@ -113,7 +113,7 @@ static void handle_page_fault(exc_context_t* exc_context) {
         }
         break;
     case EOK:
-        //dprintk("Successfully mapped required page for %p of thread %s.\n", faulting_address, current_thread->name);
+        // dprintk("Successfully mapped required page for %p of thread %s.\n", faulting_address, current_thread->name);
         break;
     default:
         dprintk("Unknown error response from as_try_map. Entering debugger.\n");

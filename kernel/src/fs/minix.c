@@ -3,8 +3,8 @@
 
 #include <drivers/disk.h>
 #include <errno.h>
-#include <fs/minix.h>
 #include <fs/minix-persist.h>
+#include <fs/minix.h>
 #include <lib/string.h>
 #include <mm/heap.h>
 
@@ -160,7 +160,7 @@ static errno_t setup_superblock(disk_t* disk, minix_superblock_t* sb) {
         dprintk("Disk not large enough for minixfs format");
         return EDISK;
     }
-    *sb = (minix_superblock_t){
+    *sb = (minix_superblock_t) {
         .s_ninodes = MAX_INODES,
         .s_nzones = nzones,
         .s_imap_blocks = IMAP_BLOCKS,
@@ -200,13 +200,13 @@ inline static void set_root_zmap_entry(minixfs_t* fs, int* null_space) {
 
 inline static void populate_root_dir(minixfs_t* fs, void* null_space) {
     minix_dirent_t* root_dir_data = (minix_dirent_t*)null_space;
-    *root_dir_data = (minix_dirent_t){
+    *root_dir_data = (minix_dirent_t) {
         .inode = 1,
-        .name = {'.', '\0'}
+        .name = { '.', '\0' }
     };
     root_dir_data++;
-    *root_dir_data = (minix_dirent_t){
-        .name = {'.', '.', '\0'},
+    *root_dir_data = (minix_dirent_t) {
+        .name = { '.', '.', '\0' },
         .inode = 1
     };
     root_dir_data--;
@@ -214,7 +214,7 @@ inline static void populate_root_dir(minixfs_t* fs, void* null_space) {
 }
 
 inline static void setup_root_inode(minix_inode_t* inode) {
-    *inode = (minix_inode_t){
+    *inode = (minix_inode_t) {
         .i_mode = MINIX_S_IFDIR | MINIX_S_IRWXU | MINIX_S_IRGRP | MINIX_S_IXGRP | MINIX_S_IRUSR | MINIX_S_IXUSR, // Dir | 755
         .i_nlinks = 2, // . and ..
         .i_size = 2 * sizeof(minix_dirent_t), // . and ..
@@ -299,7 +299,7 @@ errno_t minixfs_lookup(minixfs_t* fs, uint16_t dir_ino, const char* name,
         return ENODIR;
     }
     void* dir_content = kmalloc(MINIX_BLOCK_SIZE * (1 + (dir.i_size / MINIX_BLOCK_SIZE)));
-    if (dir_content == NULL){
+    if (dir_content == NULL) {
         return ENOMEM;
     }
     size_t bytes_read = 0;
@@ -464,8 +464,7 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
                 (file_length_t) {
                         .zone_one = file_length.zone_one,
                         .zone_one_shift = file_length.zone_one_shift,
-                        .size = to_fetch
-                },
+                        .size = to_fetch },
                 bytes_read);
         if (err != EOK) {
             return err;
@@ -484,11 +483,11 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
     // inode->i_zone[7] (indirect zone)
     size_t to_fetch = min(file_length.size, MINIX_BLOCK_SIZE * (NINDIRECT_PTRS - file_length.zone_one) - file_length.zone_one_shift);
     errno_t err = follow_indirect_block(
-        fs,
-        inode->i_zone[INDIRECT_IDX],
-        &buffer,
-        file_length,
-        bytes_read);
+            fs,
+            inode->i_zone[INDIRECT_IDX],
+            &buffer,
+            file_length,
+            bytes_read);
     if (err != EOK) {
         return err;
     }
@@ -564,7 +563,7 @@ static errno_t inode_add_zone(minixfs_t* fs, minix_inode_t* inode, uint16_t ino)
 }
 
 static errno_t append_dir_entry(minixfs_t* fs, minix_inode_t* dir, uint16_t dir_ino,
-    uint16_t ino, const char* name) {
+        uint16_t ino, const char* name) {
     minix_dirent_t* dir_content = kmalloc(MINIX_BLOCK_SIZE);
     if (dir_content == NULL) {
         return ENOMEM;
@@ -580,7 +579,7 @@ static errno_t append_dir_entry(minixfs_t* fs, minix_inode_t* dir, uint16_t dir_
     minix_read_zone(fs, zone, dir_content);
     minix_dirent_t* cpy = dir_content;
     cpy += (dir->i_size % MINIX_BLOCK_SIZE) / sizeof(minix_dirent_t);
-    *cpy = (minix_dirent_t){
+    *cpy = (minix_dirent_t) {
         .inode = ino,
     };
     strmaxcpy(cpy->name, name, MINIX_NAME_LEN);
@@ -599,7 +598,7 @@ static errno_t append_dir_entry(minixfs_t* fs, minix_inode_t* dir, uint16_t dir_
  */
 errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
         uint16_t mode, uint16_t* new_ino) {
-    panic_if(fs == NULL || fs ->disk == NULL || new_ino == NULL || name == NULL, "unexpected NULL when creating file");
+    panic_if(fs == NULL || fs->disk == NULL || new_ino == NULL || name == NULL, "unexpected NULL when creating file");
     if (strlen(name) > MINIX_NAME_LEN) {
         dprintk("name too long");
         return EINVAL;
@@ -628,7 +627,7 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
     if (err != EOK) {
         return err;
     }
-    
+
     // Persist size and zone changes to disk
     err = minixfs_write_inode(fs, dir_ino, &dir_inode);
     if (err != EOK) {

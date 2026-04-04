@@ -1,7 +1,7 @@
 #include <drivers/disk.h>
 #include <errno.h>
-#include <fs/minix.h>
 #include <fs/minix-persist.h>
+#include <fs/minix.h>
 #include <lib/string.h>
 #include <mm/heap.h>
 

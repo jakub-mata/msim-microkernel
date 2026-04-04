@@ -1,5 +1,5 @@
-#include <lib/string.h>
 #include <lib/print.h>
+#include <lib/string.h>
 
 /** Mimics strncpy of the standard library.
  *
