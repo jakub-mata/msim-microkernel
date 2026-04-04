@@ -245,12 +245,9 @@ void coalesce_free_blocks(heap_header_t* header) {
 }
 
 void kfree(void* ptr) {
-    if (ptr == NULL)
-        return;
+    panic_if(ptr == NULL, "attempting to free a null pointer");
 
     heap_header_t* header = (heap_header_t*)((uintptr_t)ptr - sizeof(heap_header_t));
-    if (header->magic != MAGIC)
-        return;
 
     bool sip = interrupts_disable();
     header->is_free = true;
