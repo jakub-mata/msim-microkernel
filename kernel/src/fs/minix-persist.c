@@ -57,23 +57,23 @@ void minix_set_imap(minixfs_t* fs, uint16_t ino) {
 void minix_set_zmap(minixfs_t* fs, uint16_t zone) {
     uint32_t zmap_start = MINIXFS_IMAP_BLOCK + fs->sb.s_imap_blocks;
     minix_read_nblocks(fs, zmap_start, fs->sb.s_zmap_blocks, fs->zmap.data);
-    bitmap_set(&fs->imap, zone - 1, true);
+    bitmap_set(&fs->imap, zone, true);
     minix_write_nblocks(fs, zmap_start, fs->sb.s_zmap_blocks, fs->zmap.data);
 }
 
 void minix_fill_itbl(minixfs_t* fs, uint16_t ino, const minix_inode_t* inode, minix_inode_t* itbl_buffer) {
     uint32_t itbl_block = calculate_itbl_block(&fs->sb, ino);
     minix_read_block(fs, itbl_block, itbl_buffer);
-    itbl_buffer += ino - 1;
-    *itbl_buffer = *inode; 
+    minix_inode_t* entry_p = itbl_buffer + (ino - 1) % (MINIX_BLOCK_SIZE / sizeof(minix_inode_t));
+    *entry_p = *inode;
     minix_write_block(fs, itbl_block, itbl_buffer);
 }
 
 void minix_read_itbl_entry(minixfs_t* fs, uint16_t ino, minix_inode_t* inode, minix_inode_t* itbl_buffer) {
     uint32_t itbl_block = calculate_itbl_block(&fs->sb, ino);
     minix_read_block(fs, itbl_block, itbl_buffer);
-    itbl_buffer += (ino - 1) % (MINIX_BLOCK_SIZE / sizeof(minix_inode_t));
-    *inode = *itbl_buffer;
+    minix_inode_t* entry_p = itbl_buffer + (ino - 1) % (MINIX_BLOCK_SIZE / sizeof(minix_inode_t));
+    *inode = *entry_p;
 }
 
 void minix_read_zone(minixfs_t* fs, uint16_t zone, void* zone_buffer) {

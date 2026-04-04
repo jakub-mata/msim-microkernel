@@ -457,7 +457,6 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
     // inode->i_zone[0..6] (direct zones)
     if (file_length.zone_one < INDIRECT_IDX) {
         size_t to_fetch = min(file_length.size, MINIX_BLOCK_SIZE * (INDIRECT_IDX - file_length.zone_one) - file_length.zone_one_shift);
-        dprintk("Fetching %d bytes in direct...\n", to_fetch);
         errno_t err = follow_direct(
                 fs,
                 inode->i_zone,
@@ -540,23 +539,53 @@ static errno_t find_free_inode(minixfs_t* fs, uint16_t* new_ino) {
     return EOK;
 }
 
-static errno_t dir_add_zone(minixfs_t* fs, minix_inode_t* dir, uint16_t ino) {
+static inline errno_t find_last_zone(minixfs_t* fs, minix_inode_t* inode, uint16_t* buffer, uint16_t* zone) {
+    uint16_t link_num = inode->i_size / MINIX_BLOCK_SIZE;
+    if (link_num < INDIRECT_IDX) {
+        *zone = inode->i_zone[link_num];
+        return EOK;
+    }
+    link_num -= INDIRECT_IDX;
+    minix_read_zone(fs, inode->i_zone[INDIRECT_IDX], buffer);
+    *zone = *(buffer + link_num);
+    return EOK;
+}
+
+static errno_t inode_add_zone(minixfs_t* fs, minix_inode_t* inode, uint16_t ino) {
     size_t new = 0;
     errno_t err = bitmap_find_range(&fs->zmap, 1, false, &new);
     if (err != EOK) {
         dprintk("no zones left");
         return err;
     }
-    
-    dir->i_size += sizeof(minix_dirent_t);
+    minix_set_zmap(fs, new);
+    panic("NOT IMPLEMENTED YET");
     return EOK;
 }
 
 static errno_t append_dir_entry(minixfs_t* fs, minix_inode_t* dir, uint16_t dir_ino,
     uint16_t ino, const char* name) {
-    if (dir->i_size % MINIX_BLOCK_SIZE == 0) {
-        dir_add_zone(fs, dir, dir_ino);
+    minix_dirent_t* dir_content = kmalloc(MINIX_BLOCK_SIZE);
+    if (dir_content == NULL) {
+        return ENOMEM;
     }
+    if (dir->i_size % MINIX_BLOCK_SIZE == 0) {
+        inode_add_zone(fs, dir, dir_ino);
+    }
+    uint16_t zone;
+    errno_t err = find_last_zone(fs, dir, (uint16_t*)dir_content, &zone);
+    if (err != EOK) {
+        return err;
+    }
+    minix_read_zone(fs, zone, dir_content);
+    minix_dirent_t* cpy = dir_content;
+    cpy += (dir->i_size % MINIX_BLOCK_SIZE) / sizeof(minix_dirent_t);
+    *cpy = (minix_dirent_t){
+        .inode = ino,
+    };
+    strmaxcpy(cpy->name, name, MINIX_NAME_LEN);
+    minix_write_zone(fs, zone, dir_content);
+    dir->i_size += sizeof(minix_dirent_t);
     return EOK;
 }
 
@@ -588,7 +617,7 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
     minix_inode_t inode = (minix_inode_t) {
         .i_mode = mode,
         .i_size = 0,
-        .i_nlinks = 0,
+        .i_nlinks = 1,
     };
     err = minixfs_write_inode(fs, *new_ino, &inode);
     if (err != EOK) {
@@ -596,6 +625,12 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
     }
 
     err = append_dir_entry(fs, &dir_inode, dir_ino, *new_ino, name);
+    if (err != EOK) {
+        return err;
+    }
+    
+    // Persist size and zone changes to disk
+    err = minixfs_write_inode(fs, dir_ino, &dir_inode);
     if (err != EOK) {
         return err;
     }

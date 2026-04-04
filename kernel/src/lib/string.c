@@ -22,6 +22,16 @@ char* strncpy(char* dest, const char* src, size_t n) {
     return ++dest;
 }
 
+void strmaxcpy(char* dest, const char* src, size_t max) {
+    size_t idx = 0;
+    do {
+        if (idx == max) {
+            return;
+        }
+        dest[idx] = src[idx];
+    } while (src[idx++] != '\0');
+}
+
 /* Computes the length of a string. */
 size_t strlen(const char* str) {
     if (str == NULL)

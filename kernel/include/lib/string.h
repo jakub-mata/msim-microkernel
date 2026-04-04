@@ -14,6 +14,8 @@
  */
 char* strncpy(char* dest, const char* src, size_t n);
 
+void strmaxcpy(char* dest, const char* src, size_t max);
+
 /* Computes the length of a string. */
 size_t strlen(const char* str);
 
