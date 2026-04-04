@@ -9,7 +9,6 @@
 #include <mm/heap.h>
 
 #define UNMOUNT_CLEAN 1
-#define NDIRECT_BLOCKS 7
 #define INDIRECT_IDX 7
 #define DOUBLE_INDRCT_IDX 8
 #define ZONE_UNALLOC 0
@@ -349,7 +348,7 @@ static errno_t fetch_zone_remainder(minixfs_t* fs, uint32_t zone, uint32_t from,
         return EOK;
     }
     panic_if(from + size > MINIX_BLOCK_SIZE, "zone remainder > zone size");
-    uint32_t* cpy_buffer = kmalloc(size);
+    uint8_t* cpy_buffer = kmalloc(MINIX_BLOCK_SIZE);
     if (cpy_buffer == NULL) {
         return ENOMEM;
     }
@@ -364,31 +363,20 @@ static errno_t fetch_zone_remainder(minixfs_t* fs, uint32_t zone, uint32_t from,
 
 typedef struct {
     uint32_t zone_one; // first zone, including partially cut-off
-    uint32_t nzones; // number of zones, including partially cut-off, non-including last remainder
     uint16_t zone_one_shift;
-    uint16_t remainder_bytes;
+    size_t size;
 } file_length_t;
+
+static inline size_t min(size_t first, size_t second) {
+    return first < second ? first : second;
+}
 
 static inline file_length_t analyze_file_length(uint32_t size, uint32_t offset) {
     return (file_length_t) {
         .zone_one = offset / MINIX_BLOCK_SIZE,
-        .nzones = size / MINIX_BLOCK_SIZE,
         .zone_one_shift = offset % MINIX_BLOCK_SIZE,
-        .remainder_bytes = (size - offset) % MINIX_BLOCK_SIZE
+        .size = size
     };
-}
-
-static inline void file_length_reduce(file_length_t* file_length, uint32_t nzones) {
-    if (nzones > file_length->nzones) {
-        nzones = file_length->nzones;
-        file_length->remainder_bytes = 0;
-    }
-    file_length->zone_one_shift = 0;
-    file_length->nzones -= nzones;
-}
-
-static inline bool file_length_is_empty(file_length_t* file_length) {
-    return file_length->nzones == 0 && file_length->remainder_bytes == 0;
 }
 
 static inline errno_t handle_zone_one_shift(minixfs_t* fs, uint16_t** ptrs, void** buffer,
@@ -396,12 +384,13 @@ static inline errno_t handle_zone_one_shift(minixfs_t* fs, uint16_t** ptrs, void
     if (length->zone_one_shift == 0) {
         return EOK;
     }
-    errno_t err = fetch_zone_remainder(fs, **ptrs, length->zone_one_shift, MINIX_BLOCK_SIZE - length->zone_one_shift, buffer, bytes_read);
+    size_t to_fetch = min(MINIX_BLOCK_SIZE - length->zone_one_shift, length->size);
+    errno_t err = fetch_zone_remainder(fs, **ptrs, length->zone_one_shift, to_fetch, buffer, bytes_read);
     if (err != EOK) {
         return err;
     }
+    length->size -= to_fetch;
     length->zone_one_shift = 0;
-    length->nzones--;
     *ptrs = *ptrs + 1;
     return EOK;
 }
@@ -422,95 +411,28 @@ static errno_t follow_direct(minixfs_t* fs, uint16_t* ptrs, void** buffer,
         return err;
     }
 
-    while (length.nzones > 0) {
+    while (length.size / MINIX_BLOCK_SIZE > 0) {
         if ((*ptrs) == ZONE_UNALLOC) {
             return ENOENT;
         }
         minix_read_zone(fs, *ptrs, buffer);
         bytes_read += MINIX_BLOCK_SIZE;
         advance_buffer(buffer, MINIX_BLOCK_SIZE);
-        length.nzones--;
+        length.size -= MINIX_BLOCK_SIZE;
         ptrs++;
     }
-    return fetch_zone_remainder(fs, *ptrs, 0, length.remainder_bytes, buffer, bytes_read);
+    return fetch_zone_remainder(fs, *ptrs, 0, length.size, buffer, bytes_read);
 }
 
-inline static errno_t handle_indirect_shift(minixfs_t* fs, uint16_t* ptrs, uint16_t* ptrs_buffer,
-        void** buffer, file_length_t* length, size_t* bytes_read) {
-    minix_read_zone(fs, *ptrs, (void*)ptrs_buffer);
-    uint32_t direct_first_zone = length->zone_one % NINDIRECT_PTRS;
-    uint32_t nzones_to_fetch = NINDIRECT_PTRS - direct_first_zone < length->nzones ? NINDIRECT_PTRS - direct_first_zone : length->nzones;
-    length->nzones -= nzones_to_fetch;
-    return follow_direct(
-            fs,
-            ptrs_buffer,
-            buffer,
-            (file_length_t) {
-                    .zone_one = direct_first_zone,
-                    .zone_one_shift = length->zone_one_shift,
-                    .nzones = nzones_to_fetch,
-                    .remainder_bytes = length->remainder_bytes },
-            bytes_read);
-}
-
-static inline errno_t handle_indirect_remainder(minixfs_t* fs, uint16_t* ptrs, uint16_t* ptrs_buffer,
-        void** buffer, file_length_t* length, size_t* bytes_read) {
-    if (length->nzones == 0) {
-        return EOK;
-    }
-    minix_read_zone(fs, *ptrs, (void*)ptrs_buffer);
-    return follow_direct(
-            fs,
-            ptrs_buffer,
-            buffer,
-            (file_length_t) {
-                    .zone_one = 0,
-                    .nzones = length->nzones,
-                    .remainder_bytes = length->remainder_bytes,
-                    .zone_one_shift = 0 },
-            bytes_read);
-}
-
-static errno_t follow_indirect_block(minixfs_t* fs, uint16_t* ptrs, void** data_buffer,
+static errno_t follow_indirect_block(minixfs_t* fs, uint16_t ptr_zone, void** data_buffer,
         file_length_t length, size_t* bytes_read) {
-    ptrs += (length.zone_one / NINDIRECT_PTRS);
-    /* Allocation happens now because premature allocation might not be needed */
-    uint16_t* pointer_buffer = (uint16_t*)kmalloc(MINIX_BLOCK_SIZE);
-    if (pointer_buffer == NULL) {
+    uint16_t* direct_ptrs = kmalloc(MINIX_BLOCK_SIZE);
+    if (direct_ptrs == NULL) {
         return ENOMEM;
     }
-    errno_t err = handle_indirect_shift(fs, ptrs, pointer_buffer, data_buffer, &length, bytes_read);
-    if (err != EOK) {
-        kfree(pointer_buffer);
-        return err;
-    }
-    ptrs++;
-    while (length.nzones > NINDIRECT_PTRS) {
-        minix_read_block(fs, *ptrs, (void*)pointer_buffer);
-        errno_t err = follow_direct(
-                fs,
-                pointer_buffer,
-                data_buffer,
-                (file_length_t) {
-                        .zone_one = 0,
-                        .nzones = NINDIRECT_PTRS,
-                        .zone_one_shift = 0,
-                        .remainder_bytes = 0 },
-                bytes_read);
-        if (err != EOK) {
-            kfree(pointer_buffer);
-            return err;
-        }
-        length.nzones -= NINDIRECT_PTRS;
-        ptrs++;
-    }
-    err = handle_indirect_remainder(fs, ptrs, pointer_buffer, data_buffer, &length, bytes_read);
-    if (err != EOK) {
-        return err;
-    }
-
-    kfree(pointer_buffer);
-    return err;
+    minix_read_zone(fs, ptr_zone, direct_ptrs);
+    follow_direct(fs, direct_ptrs, data_buffer, length, bytes_read);
+    return EOK;
 }
 
 /** Read data from a file represented by the given inode into the provided buffer.
@@ -530,47 +452,51 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
         return EINVAL;
     }
     file_length_t file_length = analyze_file_length(size, offset);
-    dprintk("\nZone one: %d\nNZones: %d\nRemainder: %d\n\n", file_length.zone_one, file_length.nzones, file_length.remainder_bytes);
+    panic_if(file_length.zone_one > INDIRECT_IDX + NINDIRECT_PTRS, "double indirect not supported");
+    dprintk("\nZone one: %d\nZone one offset: %d\nSize: %d\n", file_length.zone_one, file_length.zone_one_shift, file_length.size);
     // inode->i_zone[0..6] (direct zones)
     if (file_length.zone_one < INDIRECT_IDX) {
+        size_t to_fetch = min(file_length.size, MINIX_BLOCK_SIZE * (INDIRECT_IDX - file_length.zone_one) - file_length.zone_one_shift);
+        dprintk("Fetching %d bytes in direct...\n", to_fetch);
         errno_t err = follow_direct(
                 fs,
                 inode->i_zone,
                 &buffer,
                 (file_length_t) {
                         .zone_one = file_length.zone_one,
-                        .nzones = INDIRECT_IDX - file_length.zone_one <= file_length.nzones ? INDIRECT_IDX - file_length.zone_one : file_length.nzones,
-                        .remainder_bytes = INDIRECT_IDX - file_length.zone_one <= file_length.nzones ? 0 : file_length.remainder_bytes,
-                        .zone_one_shift = file_length.zone_one_shift },
+                        .zone_one_shift = file_length.zone_one_shift,
+                        .size = to_fetch
+                },
                 bytes_read);
         if (err != EOK) {
             return err;
         }
-        file_length_reduce(&file_length, INDIRECT_IDX - file_length.zone_one);
+        file_length.zone_one = 0;
+        file_length.zone_one_shift = 0;
+        file_length.size -= to_fetch;
+    } else {
+        file_length.zone_one -= INDIRECT_IDX;
     }
-    if (file_length_is_empty(&file_length)) {
+    if (file_length.size == 0) {
         return EOK;
     }
+    dprintk("\nZone one: %d\nZone one offset: %d\nSize: %d\n", file_length.zone_one, file_length.zone_one_shift, file_length.size);
 
     // inode->i_zone[7] (indirect zone)
-    // expecting to end here
-    if (file_length.zone_one < NINDIRECT_PTRS) {
-        errno_t err = follow_indirect_block(
-                fs,
-                &inode->i_zone[INDIRECT_IDX],
-                &buffer,
-                (file_length_t) {
-                        .zone_one = file_length.zone_one - INDIRECT_IDX > 0 ? file_length.zone_one - INDIRECT_IDX : 0,
-                        .nzones = file_length.nzones,
-                        .remainder_bytes = file_length.remainder_bytes,
-                        .zone_one_shift = file_length.zone_one_shift },
-                bytes_read);
-        if (err != EOK) {
-            return err;
-        }
-        file_length_reduce(&file_length, NINDIRECT_PTRS);
+    size_t to_fetch = min(file_length.size, MINIX_BLOCK_SIZE * (NINDIRECT_PTRS - file_length.zone_one) - file_length.zone_one_shift);
+    errno_t err = follow_indirect_block(
+        fs,
+        inode->i_zone[INDIRECT_IDX],
+        &buffer,
+        file_length,
+        bytes_read);
+    if (err != EOK) {
+        return err;
     }
-    if (file_length_is_empty(&file_length)) {
+    file_length.zone_one = 0;
+    file_length.zone_one_shift = 0;
+    file_length.size -= to_fetch;
+    if (file_length.size == 0) {
         return EOK;
     }
 
