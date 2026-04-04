@@ -333,7 +333,7 @@ errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
     return EOK;
 }
 
-inline static void memcpy(void* dest, void* src, size_t n) {
+inline static void memcpy(void* dest, const void* src, size_t n) {
     uint8_t* p = (uint8_t*)src;
     uint8_t* dest_byte = (uint8_t*)dest;
     for (size_t i = 0; i < n; ++i) {
@@ -343,21 +343,33 @@ inline static void memcpy(void* dest, void* src, size_t n) {
     }
 }
 
-static errno_t fetch_zone_remainder(minixfs_t* fs, uint32_t zone, uint32_t from, uint32_t size, void** buffer, size_t* bytes_read) {
-    if (size == 0) {
-        return EOK;
-    }
-    panic_if(from + size > MINIX_BLOCK_SIZE, "zone remainder > zone size");
+static inline size_t min(size_t first, size_t second) {
+    return first < second ? first : second;
+}
+
+static errno_t fetch_zone_cut(minixfs_t* fs, uint32_t zone, uint32_t from, size_t size, void* buffer) {
+    panic_if(from + size > MINIX_BLOCK_SIZE, "EINVAL");
     uint8_t* cpy_buffer = kmalloc(MINIX_BLOCK_SIZE);
     if (cpy_buffer == NULL) {
         return ENOMEM;
     }
     minix_read_zone(fs, zone, cpy_buffer);
     void* cpy_buffer_shift = (void*)(cpy_buffer + from);
-    memcpy(*buffer, cpy_buffer_shift, size);
+    memcpy(buffer, cpy_buffer_shift, size);
     kfree(cpy_buffer);
-    advance_buffer(buffer, size);
-    *bytes_read += size;
+    return EOK;
+}
+
+static errno_t write_zone_cut(minixfs_t* fs, uint32_t zone, uint32_t from, size_t size, const void* buffer) {
+    panic_if(from + size > MINIX_BLOCK_SIZE, "EINVAL");
+    uint8_t* write_buffer = kmalloc(MINIX_BLOCK_SIZE);
+    if (write_buffer == NULL) {
+        return ENOMEM;
+    }
+    minix_read_zone(fs, zone, write_buffer);
+    void* write_buffer_shift = (void*)(write_buffer + from);
+    memcpy(write_buffer_shift, buffer, size);
+    kfree(write_buffer);
     return EOK;
 }
 
@@ -367,9 +379,6 @@ typedef struct {
     size_t size;
 } file_length_t;
 
-static inline size_t min(size_t first, size_t second) {
-    return first < second ? first : second;
-}
 
 static inline file_length_t analyze_file_length(uint32_t size, uint32_t offset) {
     return (file_length_t) {
@@ -379,60 +388,83 @@ static inline file_length_t analyze_file_length(uint32_t size, uint32_t offset) 
     };
 }
 
-static inline errno_t handle_zone_one_shift(minixfs_t* fs, uint16_t** ptrs, void** buffer,
-        file_length_t* length, size_t* bytes_read) {
-    if (length->zone_one_shift == 0) {
-        return EOK;
-    }
-    size_t to_fetch = min(MINIX_BLOCK_SIZE - length->zone_one_shift, length->size);
-    errno_t err = fetch_zone_remainder(fs, **ptrs, length->zone_one_shift, to_fetch, buffer, bytes_read);
-    if (err != EOK) {
-        return err;
-    }
-    length->size -= to_fetch;
-    length->zone_one_shift = 0;
-    *ptrs = *ptrs + 1;
-    return EOK;
-}
 
 /**
- * Follows a list of zone pointers and loads their contents to a buffer.
- *
- * @param fs: minix fs
- * @param ptrs: array of direct pointers
- * @param buffer: buffer to store to
- * @param length: file position state
+ * Caller must be aware of inode_dirty. Incoming ptrs_buffer is NULL, if outcoming is not
+ * NULL, must be flushed and freed.
  */
-static errno_t follow_direct(minixfs_t* fs, uint16_t* ptrs, void** buffer,
-        file_length_t length, size_t* bytes_read) {
-    ptrs += length.zone_one;
-    errno_t err = handle_zone_one_shift(fs, &ptrs, buffer, &length, bytes_read);
-    if (err != EOK) {
-        return err;
+static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logical_block,
+    uint16_t* ptrs_buffer, bool allocate, uint16_t* physical_zone, bool* inode_dirty) {
+    // DIRECT BLOCKS
+    if (logical_block < INDIRECT_IDX) {
+        if (inode->i_zone[logical_block] == ZONE_UNALLOC) {
+            if (!allocate) {
+                return ENOENT;
+            }
+            // Allocate a new zone
+            size_t zmap_idx;
+            errno_t err = bitmap_find_range(&fs->zmap, 1, false, &zmap_idx);
+            if (err != EOK) {
+                return ENOMEM;
+            }
+            minix_set_zmap(fs, (uint16_t)zmap_idx);
+            inode->i_zone[logical_block] = zmap_idx;
+            *inode_dirty = true;
+        }
+        *physical_zone = inode->i_zone[logical_block];
+        return EOK;
+    }
+    // INDIRECT_BLOCKS
+    if (logical_block < INDIRECT_IDX + NINDIRECT_PTRS) {
+        if (inode->i_zone[INDIRECT_IDX] == ZONE_UNALLOC) {
+            // Allocate a new zone for direct pointers
+            size_t zmap_idx;
+            errno_t err = bitmap_find_range(&fs->zmap, 1, false, &zmap_idx);
+            if (err != EOK) {
+                return ENOMEM;
+            }
+            minix_set_zmap(fs, (uint16_t)zmap_idx);
+            inode->i_zone[INDIRECT_IDX] = zmap_idx;
+            *inode_dirty = true;
+        }
+        if (ptrs_buffer == NULL) {
+            ptrs_buffer = kmalloc(MINIX_BLOCK_SIZE);
+            if (ptrs_buffer == NULL) {
+                return ENOMEM;
+            }
+            minix_read_zone(fs, inode->i_zone[INDIRECT_IDX], ptrs_buffer);
+        }
+        logical_block -= INDIRECT_IDX;
+
+        if (ptrs_buffer[logical_block] == ZONE_UNALLOC) {
+            if (!allocate) {
+                return ENOENT;
+            }
+            // Allocate a new zone
+            size_t zmap_idx;
+            errno_t err = bitmap_find_range(&fs->zmap, 1, false, &zmap_idx);
+            if (err != EOK) {
+                return ENOMEM;
+            }
+            minix_set_zmap(fs, (uint16_t)zmap_idx);
+            ptrs_buffer[logical_block] = zmap_idx;
+        }
+        *physical_zone = ptrs_buffer[logical_block];
+        return EOK;
     }
 
-    while (length.size / MINIX_BLOCK_SIZE > 0) {
-        if ((*ptrs) == ZONE_UNALLOC) {
-            return ENOENT;
-        }
-        minix_read_zone(fs, *ptrs, buffer);
-        bytes_read += MINIX_BLOCK_SIZE;
-        advance_buffer(buffer, MINIX_BLOCK_SIZE);
-        length.size -= MINIX_BLOCK_SIZE;
-        ptrs++;
-    }
-    return fetch_zone_remainder(fs, *ptrs, 0, length.size, buffer, bytes_read);
+    // double indirect not impl yet
+    return ENOIMPL;
 }
 
-static errno_t follow_indirect_block(minixfs_t* fs, uint16_t ptr_zone, void** data_buffer,
-        file_length_t length, size_t* bytes_read) {
-    uint16_t* direct_ptrs = kmalloc(MINIX_BLOCK_SIZE);
-    if (direct_ptrs == NULL) {
-        return ENOMEM;
+inline static void advance_by(void** buffer, file_length_t* fl, size_t* bytes_count, size_t by) {
+    if (buffer != NULL) {
+        advance_buffer(buffer, by);
     }
-    minix_read_zone(fs, ptr_zone, direct_ptrs);
-    follow_direct(fs, direct_ptrs, data_buffer, length, bytes_read);
-    return EOK;
+    fl->zone_one += 1;
+    fl->size -= by;
+    fl->zone_one_shift = 0;
+    *bytes_count += by;
 }
 
 /** Read data from a file represented by the given inode into the provided buffer.
@@ -451,54 +483,36 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
     if (offset + size > inode->i_size) {
         return EINVAL;
     }
-    file_length_t file_length = analyze_file_length(size, offset);
-    panic_if(file_length.zone_one > INDIRECT_IDX + NINDIRECT_PTRS, "double indirect not supported");
-    dprintk("\nZone one: %d\nZone one offset: %d\nSize: %d\n", file_length.zone_one, file_length.zone_one_shift, file_length.size);
-    // inode->i_zone[0..6] (direct zones)
-    if (file_length.zone_one < INDIRECT_IDX) {
-        size_t to_fetch = min(file_length.size, MINIX_BLOCK_SIZE * (INDIRECT_IDX - file_length.zone_one) - file_length.zone_one_shift);
-        errno_t err = follow_direct(
-                fs,
-                inode->i_zone,
-                &buffer,
-                (file_length_t) {
-                        .zone_one = file_length.zone_one,
-                        .zone_one_shift = file_length.zone_one_shift,
-                        .size = to_fetch },
-                bytes_read);
+    file_length_t read_request = analyze_file_length(size, offset);
+
+    *bytes_read = 0;
+    uint16_t* ptrs_buffer = NULL;
+    bool inode_dirty = false;
+    errno_t err = EOK;
+    while (read_request.size > 0) {
+        uint16_t physical_zone;
+        err = get_next_zone(fs, inode, read_request.zone_one, ptrs_buffer, false, &physical_zone, &inode_dirty);
         if (err != EOK) {
-            return err;
+            break;
         }
-        file_length.zone_one = 0;
-        file_length.zone_one_shift = 0;
-        file_length.size -= to_fetch;
-    } else {
-        file_length.zone_one -= INDIRECT_IDX;
-    }
-    if (file_length.size == 0) {
-        return EOK;
-    }
-    dprintk("\nZone one: %d\nZone one offset: %d\nSize: %d\n", file_length.zone_one, file_length.zone_one_shift, file_length.size);
-
-    // inode->i_zone[7] (indirect zone)
-    size_t to_fetch = min(file_length.size, MINIX_BLOCK_SIZE * (NINDIRECT_PTRS - file_length.zone_one) - file_length.zone_one_shift);
-    errno_t err = follow_indirect_block(
-            fs,
-            inode->i_zone[INDIRECT_IDX],
-            &buffer,
-            file_length,
-            bytes_read);
-    if (err != EOK) {
-        return err;
-    }
-    file_length.zone_one = 0;
-    file_length.zone_one_shift = 0;
-    file_length.size -= to_fetch;
-    if (file_length.size == 0) {
-        return EOK;
+        if (read_request.zone_one_shift > 0 || read_request.size < MINIX_BLOCK_SIZE) {
+            size_t to_fetch = min(MINIX_BLOCK_SIZE - read_request.zone_one_shift, read_request.size);
+            err = fetch_zone_cut(fs, physical_zone, read_request.zone_one_shift, to_fetch, buffer);
+            if (err != EOK) {
+                break;
+            }
+            advance_by(&buffer, &read_request, bytes_read, to_fetch);
+        } else {
+            minix_read_zone(fs, physical_zone, buffer);
+            advance_by(&buffer, &read_request, bytes_read, MINIX_BLOCK_SIZE);
+        }
     }
 
-    panic("double indirect not implemented");
+    panic_if(inode_dirty, "Inode should not change during read");
+    if (ptrs_buffer != NULL) {
+        kfree(ptrs_buffer);
+    }
+    return err;
 }
 
 /*
@@ -550,26 +564,23 @@ static inline errno_t find_last_zone(minixfs_t* fs, minix_inode_t* inode, uint16
     return EOK;
 }
 
-static errno_t inode_add_zone(minixfs_t* fs, minix_inode_t* inode, uint16_t ino) {
-    size_t new = 0;
-    errno_t err = bitmap_find_range(&fs->zmap, 1, false, &new);
-    if (err != EOK) {
-        dprintk("no zones left");
-        return err;
-    }
-    minix_set_zmap(fs, new);
-    panic("NOT IMPLEMENTED YET");
-    return EOK;
-}
-
 static errno_t append_dir_entry(minixfs_t* fs, minix_inode_t* dir, uint16_t dir_ino,
-        uint16_t ino, const char* name) {
+        uint16_t ino, const char* name, bool increase_link) {
     minix_dirent_t* dir_content = kmalloc(MINIX_BLOCK_SIZE);
     if (dir_content == NULL) {
         return ENOMEM;
     }
     if (dir->i_size % MINIX_BLOCK_SIZE == 0) {
-        inode_add_zone(fs, dir, dir_ino);
+        return ENOIMPL;
+    }
+    if (increase_link) {
+        void* buffer = kmalloc(MINIX_BLOCK_SIZE);
+        if (buffer == NULL) {
+            return ENOMEM;
+        }
+        dir->i_nlinks++;
+        minix_fill_itbl(fs, dir_ino, dir, buffer);
+        kfree(buffer);
     }
     uint16_t zone;
     errno_t err = find_last_zone(fs, dir, (uint16_t*)dir_content, &zone);
@@ -623,7 +634,7 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
         return err;
     }
 
-    err = append_dir_entry(fs, &dir_inode, dir_ino, *new_ino, name);
+    err = append_dir_entry(fs, &dir_inode, dir_ino, *new_ino, name, false);
     if (err != EOK) {
         return err;
     }
@@ -636,6 +647,10 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
     return EOK;
 }
 
+static inline void* get_shifted_buffer(const void* buffer, size_t bytes_written) {
+    return (void*)((uint8_t*)buffer + bytes_written);
+}
+
 /** Write data to a file represented by the given inode from the provided buffer.
  *
  * @param fs Filesystem instance.
@@ -646,7 +661,44 @@ errno_t minixfs_create_file(minixfs_t* fs, uint16_t dir_ino, const char* name,
  */
 errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
         const void* buffer, uint32_t offset, uint32_t size, size_t* bytes_written) {
-    return ENOIMPL;
+    panic_if(fs == NULL || inode == NULL || buffer == NULL || bytes_written == NULL, "EINVAL");
+    if (fs->sb.s_max_size > size + offset || inode->i_size > offset) {
+        return EINVAL;
+    }
+
+    file_length_t write_req = analyze_file_length(size, offset);
+
+    *bytes_written = 0;
+    uint16_t* ptrs_buffer = NULL;
+    bool inode_dirty = false;
+    errno_t err = EOK;
+    while (write_req.size > 0) {
+        uint16_t physical_zone;
+        err = get_next_zone(fs, inode, write_req.zone_one, ptrs_buffer, true, &physical_zone, &inode_dirty);
+        if (err != EOK) {
+            break;
+        }
+        if (write_req.zone_one_shift > 0 || write_req.size < MINIX_BLOCK_SIZE) {
+            size_t to_write = min(MINIX_BLOCK_SIZE - write_req.zone_one_shift, write_req.size);
+            err = write_zone_cut(fs, physical_zone, write_req.zone_one_shift, to_write, get_shifted_buffer(buffer, *bytes_written));
+            if (err != EOK) {
+                break;
+            }
+            advance_by(get_shifted_buffer(buffer, *bytes_written), &write_req, bytes_written, to_write);
+        } else {
+            minix_write_zone(fs, physical_zone, get_shifted_buffer(buffer, *bytes_written));
+            advance_by(NULL, &write_req, bytes_written, MINIX_BLOCK_SIZE);
+        }
+    }
+
+    if (inode_dirty) {
+        dprintk("We do not know the inode number, caller is responsible for change\n");
+    }
+    if (ptrs_buffer != NULL) {
+        minix_write_zone(fs, inode->i_zone[INDIRECT_IDX], ptrs_buffer);
+        kfree(ptrs_buffer);
+    }
+    return err;
 }
 
 /** Create a new directory with the given name and mode in the specified directory.
@@ -658,6 +710,61 @@ errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
  * @param new_ino Output parameter to receive the inode number of the newly created directory.
  */
 errno_t minixfs_mkdir(minixfs_t* fs, uint16_t dir_ino, const char* name,
-        uint16_t mode, uint16_t* new_ino) {
-    return ENOIMPL;
+        uint16_t mode, uint16_t* new_ino) { 
+    if (strlen(name) > MINIX_NAME_LEN) {
+        dprintk("name too long");
+        return EINVAL;
+    }
+    minix_inode_t dir_inode;
+    minixfs_read_inode(fs, dir_ino, &dir_inode);
+    if (!MINIX_ISDIR(dir_inode.i_mode)) {
+        dprintk("provided inode is not a directory");
+        return EINVAL;
+    }
+    errno_t err = find_free_inode(fs, new_ino);
+    if (err != EOK) {
+        return err;
+    }
+    size_t zone;
+    err = bitmap_find_range(&fs->zmap, 1, false, &zone);
+    minix_inode_t inode = (minix_inode_t) {
+        .i_mode = mode,
+        .i_size = 2 * sizeof(minix_dirent_t),
+        .i_nlinks = 2,
+        .i_zone = { (uint16_t)zone }
+    };
+    err = minixfs_write_inode(fs, *new_ino, &inode);
+    if (err != EOK) {
+        return err;
+    }
+
+    // Populate new dir
+    minix_set_zmap(fs, zone);
+    minix_dirent_t* dir_content = kmalloc(MINIX_BLOCK_SIZE);
+    if (dir_content == NULL) {
+        return ENOMEM;
+    }
+    minix_read_zone(fs, zone, dir_content);
+    *dir_content = (minix_dirent_t){
+        .inode = *new_ino,
+        .name = { '.' }
+    };
+    *(dir_content + 1) = (minix_dirent_t){
+        .inode = dir_ino,
+        .name = ".."
+    };
+    minix_write_zone(fs, zone, dir_content);
+    kfree(dir_content);
+
+    err = append_dir_entry(fs, &dir_inode, dir_ino, *new_ino, name, true);
+    if (err != EOK) {
+        return err;
+    }
+
+    // Persist size and zone changes to disk
+    err = minixfs_write_inode(fs, dir_ino, &dir_inode);
+    if (err != EOK) {
+        return err;
+    }
+    return EOK;
 }

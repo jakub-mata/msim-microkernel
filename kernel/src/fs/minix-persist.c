@@ -57,7 +57,7 @@ void minix_set_imap(minixfs_t* fs, uint16_t ino) {
 void minix_set_zmap(minixfs_t* fs, uint16_t zone) {
     uint32_t zmap_start = MINIXFS_IMAP_BLOCK + fs->sb.s_imap_blocks;
     minix_read_nblocks(fs, zmap_start, fs->sb.s_zmap_blocks, fs->zmap.data);
-    bitmap_set(&fs->imap, zone, true);
+    bitmap_set(&fs->zmap, zone, true);
     minix_write_nblocks(fs, zmap_start, fs->sb.s_zmap_blocks, fs->zmap.data);
 }
 
