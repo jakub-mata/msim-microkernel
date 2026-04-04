@@ -15,7 +15,7 @@
 
 void kernel_test(void) {
     ktest_start("fs/read");
-
+    minixfs_init(disk_get_current());
     minixfs_mount(minixfs_get_current());
 
     uint16_t found_ino = 0;
@@ -26,7 +26,6 @@ void kernel_test(void) {
     ktest_assert(found_ino == 2,
             "Inode mismatch: expected 2, got %u",
             (unsigned)found_ino);
-
     minix_inode_t file_inode;
     ktest_assert_errno(minixfs_read_inode(minixfs_get_current(), found_ino, &file_inode), "minixfs_read_inode");
     ktest_assert(MINIX_ISREG(file_inode.i_mode),
@@ -34,8 +33,10 @@ void kernel_test(void) {
             (unsigned)file_inode.i_mode);
 
     char* read_buffer = kmalloc(file_inode.i_size + 1);
+
     ktest_assert(read_buffer != NULL, "kmalloc failed");
     size_t read_bytes;
+
     int read_err = minixfs_read_file(minixfs_get_current(), &file_inode, read_buffer, 0, file_inode.i_size, &read_bytes);
     ktest_assert_errno(read_err, "minixfs_read_file");
     ktest_assert(read_bytes == (size_t)file_inode.i_size,

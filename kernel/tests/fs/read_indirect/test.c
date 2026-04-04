@@ -18,7 +18,7 @@
 
 void kernel_test(void) {
     ktest_start("fs/read_indirect");
-
+    minixfs_init(disk_get_current());
     minixfs_mount(minixfs_get_current());
 
     uint16_t found_ino = 0;
@@ -28,7 +28,6 @@ void kernel_test(void) {
 
     minix_inode_t file_inode;
     ktest_assert_errno(minixfs_read_inode(minixfs_get_current(), found_ino, &file_inode), "minixfs_read_inode");
-
     char buf[READ_SIZE];
     size_t read_bytes;
     errno_t err = minixfs_read_file(minixfs_get_current(), &file_inode,
@@ -40,7 +39,7 @@ void kernel_test(void) {
     const char* expected = EXPECTED_CONTENT;
     for (int i = 0; i < READ_SIZE; i++) {
         ktest_assert(buf[i] == expected[i],
-                "Mismatch at boundary+%d: expected 0x%02x, got 0x%02x",
+                "Mismatch at boundary+%d: expected 0x%x, got 0x%x",
                 i - READ_BEFORE, (unsigned char)expected[i], (unsigned char)buf[i]);
     }
 
