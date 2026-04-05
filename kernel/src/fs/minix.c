@@ -380,7 +380,6 @@ typedef struct {
     size_t size;
 } file_length_t;
 
-
 static inline file_length_t analyze_file_length(uint32_t size, uint32_t offset) {
     return (file_length_t) {
         .zone_one = offset / MINIX_BLOCK_SIZE,
@@ -389,13 +388,12 @@ static inline file_length_t analyze_file_length(uint32_t size, uint32_t offset) 
     };
 }
 
-
 /**
  * Caller must be aware of inode_dirty. Incoming ptrs_buffer is NULL, if outcoming is not
  * NULL, must be flushed and freed.
  */
 static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logical_block,
-    uint16_t** ptrs_buffer, bool allocate, uint16_t* physical_zone, bool* inode_dirty) {
+        uint16_t** ptrs_buffer, bool allocate, uint16_t* physical_zone, bool* inode_dirty) {
     // DIRECT BLOCKS
     if (logical_block < INDIRECT_IDX) {
         if (inode->i_zone[logical_block] == ZONE_UNALLOC) {
@@ -456,6 +454,12 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
             if (err != EOK) {
                 return ENOMEM;
             }
+            // Null out allocated zone just to be sure
+            int* null_space = create_nullspace(MINIX_BLOCK_SIZE);
+            if (null_space == NULL) {
+                return ENOMEM;
+            }
+            minix_write_zone(fs, (uint16_t)zmap_idx, null_space);
             minix_set_zmap(fs, (uint16_t)zmap_idx);
             *ptrs_buffer[logical_block] = zmap_idx;
         }
@@ -672,7 +676,7 @@ static inline void* get_shifted_buffer(const void* buffer, size_t bytes_written)
 errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
         const void* buffer, uint32_t offset, uint32_t size, size_t* bytes_written) {
     panic_if(fs == NULL || inode == NULL || buffer == NULL || bytes_written == NULL, "EINVAL");
-    if (fs->sb.s_max_size < size + offset || inode->i_size < offset) {
+    if (fs->sb.s_max_size < size + offset) {
         return EINVAL;
     }
 
@@ -725,7 +729,7 @@ errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
  * @param new_ino Output parameter to receive the inode number of the newly created directory.
  */
 errno_t minixfs_mkdir(minixfs_t* fs, uint16_t dir_ino, const char* name,
-        uint16_t mode, uint16_t* new_ino) { 
+        uint16_t mode, uint16_t* new_ino) {
     if (strlen(name) > MINIX_NAME_LEN) {
         dprintk("name too long");
         return EINVAL;
@@ -760,11 +764,11 @@ errno_t minixfs_mkdir(minixfs_t* fs, uint16_t dir_ino, const char* name,
         return ENOMEM;
     }
     minix_read_zone(fs, zone, dir_content);
-    *dir_content = (minix_dirent_t){
+    *dir_content = (minix_dirent_t) {
         .inode = *new_ino,
         .name = { '.' }
     };
-    *(dir_content + 1) = (minix_dirent_t){
+    *(dir_content + 1) = (minix_dirent_t) {
         .inode = dir_ino,
         .name = ".."
     };
