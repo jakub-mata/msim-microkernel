@@ -395,7 +395,7 @@ static inline file_length_t analyze_file_length(uint32_t size, uint32_t offset) 
  * NULL, must be flushed and freed.
  */
 static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logical_block,
-    uint16_t* ptrs_buffer, bool allocate, uint16_t* physical_zone, bool* inode_dirty) {
+    uint16_t** ptrs_buffer, bool allocate, uint16_t* physical_zone, bool* inode_dirty) {
     // DIRECT BLOCKS
     if (logical_block < INDIRECT_IDX) {
         if (inode->i_zone[logical_block] == ZONE_UNALLOC) {
@@ -418,6 +418,9 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
     // INDIRECT_BLOCKS
     if (logical_block < INDIRECT_IDX + NINDIRECT_PTRS) {
         if (inode->i_zone[INDIRECT_IDX] == ZONE_UNALLOC) {
+            if (!allocate) {
+                return ENOENT;
+            }
             // Allocate a new zone for direct pointers
             size_t zmap_idx;
             errno_t err = bitmap_find_range(&fs->zmap, 1, false, &zmap_idx);
@@ -434,16 +437,16 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
             inode->i_zone[INDIRECT_IDX] = zmap_idx;
             *inode_dirty = true;
         }
-        if (ptrs_buffer == NULL) {
-            ptrs_buffer = kmalloc(MINIX_BLOCK_SIZE);
-            if (ptrs_buffer == NULL) {
+        if (*ptrs_buffer == NULL) {
+            *ptrs_buffer = kmalloc(MINIX_BLOCK_SIZE);
+            if (*ptrs_buffer == NULL) {
                 return ENOMEM;
             }
-            minix_read_zone(fs, inode->i_zone[INDIRECT_IDX], ptrs_buffer);
+            minix_read_zone(fs, inode->i_zone[INDIRECT_IDX], *ptrs_buffer);
         }
         logical_block -= INDIRECT_IDX;
 
-        if (ptrs_buffer[logical_block] == ZONE_UNALLOC) {
+        if (*ptrs_buffer[logical_block] == ZONE_UNALLOC) {
             if (!allocate) {
                 return ENOENT;
             }
@@ -454,9 +457,9 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
                 return ENOMEM;
             }
             minix_set_zmap(fs, (uint16_t)zmap_idx);
-            ptrs_buffer[logical_block] = zmap_idx;
+            *ptrs_buffer[logical_block] = zmap_idx;
         }
-        *physical_zone = ptrs_buffer[logical_block];
+        *physical_zone = *ptrs_buffer[logical_block];
         return EOK;
     }
 
@@ -498,7 +501,7 @@ errno_t minixfs_read_file(minixfs_t* fs, minix_inode_t* inode, void* buffer,
     errno_t err = EOK;
     while (read_request.size > 0) {
         uint16_t physical_zone;
-        err = get_next_zone(fs, inode, read_request.zone_one, ptrs_buffer, false, &physical_zone, &inode_dirty);
+        err = get_next_zone(fs, inode, read_request.zone_one, &ptrs_buffer, false, &physical_zone, &inode_dirty);
         if (err != EOK) {
             break;
         }
@@ -681,7 +684,7 @@ errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
     errno_t err = EOK;
     while (write_req.size > 0) {
         uint16_t physical_zone;
-        err = get_next_zone(fs, inode, write_req.zone_one, ptrs_buffer, true, &physical_zone, &inode_dirty);
+        err = get_next_zone(fs, inode, write_req.zone_one, &ptrs_buffer, true, &physical_zone, &inode_dirty);
         if (err != EOK) {
             break;
         }
