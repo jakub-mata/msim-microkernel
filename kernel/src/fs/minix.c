@@ -369,6 +369,7 @@ static errno_t write_zone_cut(minixfs_t* fs, uint32_t zone, uint32_t from, size_
     minix_read_zone(fs, zone, write_buffer);
     void* write_buffer_shift = (void*)(write_buffer + from);
     memcpy(write_buffer_shift, buffer, size);
+    minix_write_zone(fs, zone, write_buffer);
     kfree(write_buffer);
     return EOK;
 }
@@ -423,6 +424,12 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
             if (err != EOK) {
                 return ENOMEM;
             }
+            // Null out allocated zone just to be sure
+            int* null_space = create_nullspace(MINIX_BLOCK_SIZE);
+            if (null_space == NULL) {
+                return ENOMEM;
+            }
+            minix_write_zone(fs, (uint16_t)zmap_idx, null_space);
             minix_set_zmap(fs, (uint16_t)zmap_idx);
             inode->i_zone[INDIRECT_IDX] = zmap_idx;
             *inode_dirty = true;
@@ -662,7 +669,7 @@ static inline void* get_shifted_buffer(const void* buffer, size_t bytes_written)
 errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
         const void* buffer, uint32_t offset, uint32_t size, size_t* bytes_written) {
     panic_if(fs == NULL || inode == NULL || buffer == NULL || bytes_written == NULL, "EINVAL");
-    if (fs->sb.s_max_size > size + offset || inode->i_size > offset) {
+    if (fs->sb.s_max_size < size + offset || inode->i_size < offset) {
         return EINVAL;
     }
 
@@ -684,11 +691,16 @@ errno_t minixfs_write_file(minixfs_t* fs, minix_inode_t* inode,
             if (err != EOK) {
                 break;
             }
-            advance_by(get_shifted_buffer(buffer, *bytes_written), &write_req, bytes_written, to_write);
+            advance_by(NULL, &write_req, bytes_written, to_write);
         } else {
             minix_write_zone(fs, physical_zone, get_shifted_buffer(buffer, *bytes_written));
             advance_by(NULL, &write_req, bytes_written, MINIX_BLOCK_SIZE);
         }
+    }
+
+    if (offset + *bytes_written > inode->i_size) {
+        inode->i_size = *bytes_written + offset;
+        inode_dirty = true;
     }
 
     if (inode_dirty) {
