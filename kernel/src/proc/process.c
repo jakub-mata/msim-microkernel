@@ -33,3 +33,26 @@ errno_t process_create(process_t** process_out, uintptr_t image_location, size_t
 errno_t process_join(process_t* process, int* exit_status) {
     return ENOIMPL;
 }
+
+/** Spawn a new userspace process from a file on disk.
+ *
+ * @param process Where to place the initialized process_t structure.
+ * @param ino Inode number of the executable file.
+ * @return Error code.
+ * @retval EOK Process was spawned successfully.
+ * @retval ENOENT File not found, is not executable or not a regular file.
+ * @retval ENOMEM Not enough memory.
+ * @retval EBUSY Filesystem I/O error.
+ */
+errno_t process_spawn(process_t** process, uint16_t ino) {
+    return ENOIMPL;
+}
+
+/** Get a process by its PID.
+ *
+ * @param pid Process ID to look up.
+ * @return Process pointer, or NULL if not found.
+ */
+process_t* process_get_by_pid(pid_t pid) {
+    return NULL;
+}

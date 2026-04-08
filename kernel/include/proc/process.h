@@ -37,14 +37,25 @@
 #error "Cannot give less memory than image size!"
 #endif
 
+/** Filename of the initial userspace process. */
+#define INIT_PROCESS_NAME "init.bin"
+
+/** Process ID type. */
+typedef int pid_t;
+
 /** Information about existing process. */
 typedef struct {
     thread_t* user_thread;
     uintptr_t image_start;
     size_t image_size;
+
+    pid_t pid;
 } process_t;
 
 errno_t process_create(process_t** process, uintptr_t image_location, size_t image_size, size_t process_memory_size);
 errno_t process_join(process_t* process, int* exit_status);
+errno_t process_spawn(process_t** process, uint16_t ino);
+
+process_t* process_get_by_pid(pid_t pid);
 
 #endif
