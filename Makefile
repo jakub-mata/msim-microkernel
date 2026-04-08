@@ -5,13 +5,13 @@
 
 ### Phony targets
 
-.PHONY: all clean distclean kernel userspace cstyle check-cstyle check-config
+.PHONY: all clean distclean kernel userspace disk cstyle check-cstyle check-config
 
 
 
 ### Default target
 
-all: kernel userspace
+all: kernel userspace disk
 
 kernel: check-config
 	$(MAKE) -C kernel
@@ -36,6 +36,8 @@ cstyle:
 	find kernel/ -name '*.[ch]' -exec clang-format -style=file -i {} \;
 	find userspace/ -name '*.[ch]' -exec clang-format -style=file -i {} \;
 
+disk: userspace
+	$(MAKE) -C userspace disk
 
 ### Usability target
 

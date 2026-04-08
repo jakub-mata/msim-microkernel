@@ -34,6 +34,7 @@ stages:
   - M07
   - M10
   - M11
+  - M12
 
 # Check C style of the code
 check-cstyle:
@@ -320,4 +321,12 @@ fs-write:
   allow_failure: false
   script:
     - ./tools/ci.sh suites/m11-write.txt
+
+# M12: base-m12 (Base init process tests (required))
+base-m12:
+  stage: M12
+  needs: []
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m12-base.txt
 

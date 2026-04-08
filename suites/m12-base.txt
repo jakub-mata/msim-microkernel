@@ -1,0 +1,2 @@
+# Base init process tests (required)
+mixed process/spawn

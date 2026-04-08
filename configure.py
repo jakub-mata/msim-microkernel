@@ -114,11 +114,6 @@ add ddisk disk 0x90001000 9 cpu0
 disk generic 16M
 disk {disk_init}
 
-# Setup userspace application
-add rom app 0xB8000000
-app generic 128K
-app load "userspace/app.bin"
-
 '''
 
 TOOLCHAIN_TARGETS = ['riscv32-unknown-elf']
@@ -351,7 +346,7 @@ def main(argv):
             logger.critical("Have you specified both group and test name?")
             sys.exit(1)
         kernel_extra_cflags.append('-DUSERSPACE_TEST')
-
+        disk_init = 'load "userspace/disk.img"'
 
     if msim_version:
         # For simpler comparisons
