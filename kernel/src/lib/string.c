@@ -55,3 +55,15 @@ bool strcmp(const char* first, const char* second, size_t length) {
     }
     return true;
 }
+
+void* memcpy(void* dest, const void* src, size_t n) {
+    if (dest == NULL || src == NULL) {
+        return NULL;
+    }
+    char* d = (char*)dest;
+    const char* s = (const char*)src;
+    for (size_t i = 0; i < n; ++i) {
+        d[i] = s[i];
+    }
+    return dest;
+}

@@ -333,16 +333,6 @@ errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
     return EOK;
 }
 
-inline static void memcpy(void* dest, const void* src, size_t n) {
-    uint8_t* p = (uint8_t*)src;
-    uint8_t* dest_byte = (uint8_t*)dest;
-    for (size_t i = 0; i < n; ++i) {
-        *dest_byte = *p;
-        dest_byte++;
-        p++;
-    }
-}
-
 static inline size_t min(size_t first, size_t second) {
     return first < second ? first : second;
 }
@@ -444,7 +434,7 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
         }
         logical_block -= INDIRECT_IDX;
 
-        if (*ptrs_buffer[logical_block] == ZONE_UNALLOC) {
+        if ((*ptrs_buffer)[logical_block] == ZONE_UNALLOC) {
             if (!allocate) {
                 return ENOENT;
             }
@@ -463,7 +453,7 @@ static errno_t get_next_zone(minixfs_t* fs, minix_inode_t* inode, uint32_t logic
             minix_set_zmap(fs, (uint16_t)zmap_idx);
             *ptrs_buffer[logical_block] = zmap_idx;
         }
-        *physical_zone = *ptrs_buffer[logical_block];
+        *physical_zone = (*ptrs_buffer)[logical_block];
         return EOK;
     }
 

@@ -64,14 +64,18 @@ typedef int pid_t;
 typedef struct {
     thread_t* user_thread;
     uintptr_t image_start;
-    size_t image_size;
-
+    size_t binary_size; // Actual size of the binary loaded from disk (including padding)
+    size_t total_vm_size; // Total virtual memory size allocated for the process
+    
+    link_t process_l;
     pid_t pid;
 } process_t;
 
 void as_free(void* ptr);
 void* as_malloc(size_t size);
 void as_heap_init(as_t* as, size_t size);
+
+void process_init(void);
 errno_t process_create(process_t** process, uintptr_t image_location, size_t image_size, size_t process_memory_size);
 errno_t process_join(process_t* process, int* exit_status);
 errno_t process_spawn(process_t** process, uint16_t ino);

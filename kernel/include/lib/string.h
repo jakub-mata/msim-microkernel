@@ -20,4 +20,6 @@ void strmaxcpy(char* dest, const char* src, size_t max);
 size_t strlen(const char* str);
 
 bool strcmp(const char* first, const char* second, size_t length);
+
+void* memcpy(void* dest, const void* src, size_t n);
 #endif

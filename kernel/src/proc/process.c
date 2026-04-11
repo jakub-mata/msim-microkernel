@@ -6,6 +6,8 @@
 #include <drivers/csr.h>
 #include <errno.h>
 #include <exc.h>
+#include <fs/minix.h>
+#include <lib/string.h>
 #include <mm/as.h>
 #include <mm/frame.h>
 #include <mm/heap.h>
@@ -15,6 +17,14 @@
 #include <proc/thread.h>
 #include <proc/userspace.h>
 #include <types.h>
+
+static list_t process_list;
+static pid_t pid_counter;
+
+void process_init(void) {
+    list_init(&process_list);
+    pid_counter = 0;
+}
 
 void as_heap_init(as_t* as, size_t size) {
     // just init heap list and wait for malloc to resize heap dynamically
@@ -123,9 +133,22 @@ static void copy_memory(uintptr_t destination, uintptr_t source, size_t n) {
     }
     interrupts_restore(sip);
 }
-
+/*
 static void* entry(void* data) {
     copy_memory(0x4000, PROCESS_IMAGE_START + 0x4000, PROCESS_IMAGE_SIZE - 0x4000);
+    cpu_jump_to_userspace(USER_STACK_START + USER_STACK_PAGES * PAGE_SIZE, (uintptr_t)PROCESS_ENTRY_POINT);
+    return NULL;
+}
+*/
+static void* entry(void* data) {
+    process_t* proc = (process_t*)data;
+    dprintk("Process size: %x; Image start: %x; Binary size: %x\n", proc->total_vm_size, proc->image_start, proc->binary_size);
+    // The actual code starts at 0x4000 offset in the binary.
+    // The total size of the binary (including padding) is proc->binary_size.
+    // So, the size of the actual code part is proc->binary_size - 0x4000.
+    // Ensure we don't copy negative size if binary_size is less than 0x4000 (shouldn't happen for valid apps)
+    //size_t code_size = (proc->binary_size > 0x4000) ? (proc->binary_size - 0x4000) : 0;
+    copy_memory(0x4000, (proc->image_start + 0x4000), proc->binary_size - 0x4000);
     cpu_jump_to_userspace(USER_STACK_START + USER_STACK_PAGES * PAGE_SIZE, (uintptr_t)PROCESS_ENTRY_POINT);
     return NULL;
 }
@@ -146,7 +169,7 @@ static void userspace_map_stack(as_t* as) {
 
 static void userspace_map_image(as_t* as) {
     size_t max_pages = (PROCESS_IMAGE_SIZE + PAGE_SIZE - 1) / PAGE_SIZE;
-    uint8_t flags = PTE_V | PTE_U | PTE_R | PTE_X;
+    uint8_t flags = PTE_V | PTE_U | PTE_R | PTE_X | PTE_W;
     errno_t err = as_map_range(as, max_pages, 0x4000, flags);
     panic_if(err != EOK, "Failed to map image pages");
 }
@@ -185,26 +208,29 @@ errno_t process_create(process_t** process_out, uintptr_t image_location, size_t
     thread_t* thread = NULL;
     process_t* proc = NULL;
     errno_t err;
-    err = thread_create_new_as(&thread, entry, NULL, 1, "Creating new process", process_memory_size);
+
+    proc = kmalloc(sizeof(process_t));
+    if (proc == NULL) {
+        interrupts_restore(sip);
+        return ENOMEM;
+    }
+    proc->binary_size = image_size; // Store the actual binary size
+    proc->total_vm_size = process_memory_size; // Store the total virtual memory size
+    proc->image_start = image_location;
+    proc->pid = pid_counter++;
+    link_init(&proc->process_l);
+    list_append(&process_list, &proc->process_l);
+
+    err = thread_create_new_as(&thread, entry, proc, 1, "Creating new process", process_memory_size);
     if (err != EOK) {
+        kfree(proc);
         interrupts_restore(sip);
         return err;
     }
 
-    proc = kmalloc(sizeof(process_t));
-    if (proc == NULL) {
-        thread_kill(thread);
-        interrupts_restore(sip);
-        return ENOMEM;
-    }
 
-    // new in m07, i do not know why this works, because copy_memory is called before
-    // map_userspace, maybe it works because page fault finds new space, thats why U-bit,
-    // had to be set so it passed
     map_userspace(thread->as, process_memory_size);
     proc->user_thread = thread;
-    proc->image_size = process_memory_size;
-    proc->image_start = image_location;
     *process_out = proc;
 
     interrupts_restore(sip);
@@ -239,9 +265,39 @@ errno_t process_join(process_t* process, int* exit_status) {
     errno_t err = thread_join(process->user_thread, &return_value);
 
     *exit_status = (int)(uintptr_t)return_value;
+    list_remove(&process->process_l);
+    if (process->image_start != 0) {
+        kfree((void*)(process->image_start));
+    }
+    kfree(process);
 
     interrupts_restore(sip);
     return err;
+}
+
+static errno_t load_from_disk(uint16_t ino, void** image_buffer_out, size_t* size_out) {
+    minixfs_t* fs = minixfs_get_current();
+    if (fs == NULL) {
+        return ENOENT;
+    }
+    minix_inode_t image_inode;
+    errno_t err = minixfs_read_inode(fs, ino, &image_inode);
+    if (err != EOK) {
+        return err;
+    }
+    void* image_buffer = kmalloc(image_inode.i_size);
+    if (image_buffer == NULL) {
+        return ENOMEM;
+    }
+    size_t bytes_read = 0;
+    err = minixfs_read_file(fs, &image_inode, image_buffer, 0, image_inode.i_size, &bytes_read);
+    if (err != EOK || bytes_read != image_inode.i_size) {
+        kfree(image_buffer);
+        return err;
+    }
+    *image_buffer_out = image_buffer;
+    *size_out = image_inode.i_size;
+    return EOK;
 }
 
 /** Spawn a new userspace process from a file on disk.
@@ -255,7 +311,25 @@ errno_t process_join(process_t* process, int* exit_status) {
  * @retval EBUSY Filesystem I/O error.
  */
 errno_t process_spawn(process_t** process, uint16_t ino) {
-    return ENOIMPL;
+    panic_if(process == NULL, "passed process pointer is NULL");
+    bool sip = interrupts_disable();
+
+    void* image_buffer = NULL;
+    size_t image_size = 0;
+    errno_t err = load_from_disk(ino, &image_buffer, &image_size);
+    if (err != EOK || image_buffer == NULL) {
+        interrupts_restore(sip);
+        return err;
+    }
+    
+    err = process_create(process, (uintptr_t)image_buffer, image_size, PROCESS_MEMORY_SIZE);
+    if (err != EOK) {
+        kfree(image_buffer);
+        interrupts_restore(sip);
+        return err;
+    }
+    interrupts_restore(sip);
+    return EOK;
 }
 
 /** Get a process by its PID.
@@ -264,5 +338,9 @@ errno_t process_spawn(process_t** process, uint16_t ino) {
  * @return Process pointer, or NULL if not found.
  */
 process_t* process_get_by_pid(pid_t pid) {
+    list_foreach(process_list, process_t, process_l, proc) {
+        if (proc->pid == pid)
+            return proc;
+    }
     return NULL;
 }
