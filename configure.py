@@ -425,6 +425,14 @@ def main(argv):
             ram_size=config.memory_size,
             disk_init=disk_init,
         )
+        if config.userspace_test is not None:
+            msim_conf_data += """
+                # Setup userspace application
+                add rom app 0xB8000000
+                app generic 128K
+                app load "userspace/init.bin"
+                """
+
         msim_conf_path = os.path.join(cwd, 'msim.conf')
         try:
             with open(msim_conf_path, 'x') as f:

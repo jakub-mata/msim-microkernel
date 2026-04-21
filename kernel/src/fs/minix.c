@@ -89,7 +89,9 @@ inline static bool was_cleanly_unmounted(minix_superblock_t* sb) {
  * in any way).
  */
 errno_t minixfs_init(disk_t* disk) {
-    panic_if(disk == NULL, "Received NULL when disk_t* expected.");
+    if (disk == NULL) {
+        return EOK;
+    }
     curr_minix_fs = (minixfs_t) {
         .disk = disk
     };

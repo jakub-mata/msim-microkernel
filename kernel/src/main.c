@@ -29,16 +29,18 @@ static void* init_thread(void* ignored) {
     kernel_test();
 #else
     printk("%s: Hello from kernel!\n", thread_get_current()->name);
-    minixfs_init(disk_get_current());
-    errno_t err = minixfs_mount(minixfs_get_current());
-    panic_if(err != EOK, "minixfs mount failed (%d: %s)", err, errno_as_str(err));
-
+    errno_t err;
     process_t* app;
-    uint16_t init_ino;
-    err = minixfs_lookup(minixfs_get_current(), MINIX_ROOT_INO, INIT_PROCESS_NAME, &init_ino);
-    panic_if(err != EOK, "lookup of %s failed (%d: %s)", INIT_PROCESS_NAME, err, errno_as_str(err));
-    err = process_spawn(&app, init_ino);
-    // errno_t err = process_create(&app, PROCESS_IMAGE_START, PROCESS_IMAGE_SIZE, PROCESS_MEMORY_SIZE);
+    if (minixfs_get_current() == NULL) {
+        err = process_create(&app, PROCESS_IMAGE_START, PROCESS_IMAGE_SIZE, PROCESS_MEMORY_SIZE);
+    } else {
+        err = minixfs_mount(minixfs_get_current());
+        panic_if(err != EOK, "minixfs mount failed (%d: %s)", err, errno_as_str(err));
+        uint16_t init_ino;
+        err = minixfs_lookup(minixfs_get_current(), MINIX_ROOT_INO, INIT_PROCESS_NAME, &init_ino);
+        panic_if(err != EOK, "lookup of %s failed (%d: %s)", INIT_PROCESS_NAME, err, errno_as_str(err));
+        err = process_spawn(&app, init_ino);
+    }
     panic_if(err != EOK, "userspace application launch failed (%d: %s)", err, errno_as_str(err));
 
     int exit_status;
@@ -71,6 +73,7 @@ void kernel_main(void) {
     threads_init();
     process_init();
     disk_init();
+    minixfs_init(disk_get_current());
 
     thread_t* main_thread;
     errno_t err = thread_create_new_as(&main_thread, init_thread, NULL, 0, "[INIT]", 0);
