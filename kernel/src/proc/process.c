@@ -237,6 +237,10 @@ errno_t process_create(process_t** process_out, uintptr_t image_location, size_t
     return EOK;
 }
 
+inline static bool app_loaded_by_sim(uintptr_t image_start) {
+    return image_start == PROCESS_IMAGE_START;
+}
+
 /** Wait for termination of another process.
  *
  * @param process Process to wait for.
@@ -262,10 +266,13 @@ errno_t process_join(process_t* process, int* exit_status) {
 
     void* return_value = NULL;
     errno_t err = thread_join(process->user_thread, &return_value);
-
+    if (err != EOK) {
+        interrupts_restore(sip);
+        return err;
+    } 
     *exit_status = (int)(uintptr_t)return_value;
     list_remove(&process->process_l);
-    if (process->image_start != 0) {
+    if (process->image_start != 0 && !app_loaded_by_sim(process->image_start)) {
         kfree((void*)(process->image_start));
     }
     kfree(process);
