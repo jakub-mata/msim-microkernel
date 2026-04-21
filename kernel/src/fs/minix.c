@@ -82,11 +82,9 @@ inline static bool was_cleanly_unmounted(minix_superblock_t* sb) {
 }
 
 /**
- * Initialize the MinixFS filesystem on top of a disk.
+ * Initialize a MinixFS structure associated with a disk.
  *
- * Called once at system boot. The function is expected to cache information
- * from the superblock etc. (the function shall not modify the filesystem
- * in any way).
+ * Called once at system boot.
  */
 errno_t minixfs_init(disk_t* disk) {
     if (disk == NULL) {

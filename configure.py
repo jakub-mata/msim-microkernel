@@ -38,6 +38,15 @@ KERNEL_TEST_EXTRAS = {
     'fs/read_indirect': {
         'load_disk': 'minixfs.img'
     },
+    'process/exit': {
+        'app_rom': True,
+    },
+    'process/stress1': {
+        'app_rom': True,
+    },
+    'process/stress2': {
+        'app_rom': True,
+    },
 }
 
 # Last one takes precedence
@@ -114,7 +123,16 @@ add ddisk disk 0x90001000 9 cpu0
 disk generic 16M
 disk {disk_init}
 
+{app_rom_section}
+
 '''
+
+APP_ROM_SECTION = """
+# Setup userspace application
+add rom app 0xB8000000
+app generic 128K
+app load "userspace/init.bin"
+"""
 
 TOOLCHAIN_TARGETS = ['riscv32-unknown-elf']
 
@@ -338,6 +356,7 @@ def main(argv):
         kernel_extra_cflags.append('-DKERNEL_DEBUG')
 
     userspace_test_sources = ''
+    app_rom_section = ''
 
     if config.userspace_test is not None:
         userspace_test_sources = 'tests/{}/test.c'.format(config.userspace_test)
@@ -375,6 +394,8 @@ def main(argv):
             if 'load_disk' in test_extras:
                 disk_path = os.path.join(src_base, 'kernel/tests', config.kernel_test, test_extras['load_disk'])
                 disk_init = f'load "{disk_path}"'
+            if test_extras.get('app_rom', False):
+                app_rom_section = APP_ROM_SECTION
 
     with open('config.mk', 'w') as f:
         if config.toolchain_detection:
@@ -424,6 +445,7 @@ def main(argv):
         msim_conf_data = MSIM_CONF_FMT.format(
             ram_size=config.memory_size,
             disk_init=disk_init,
+            app_rom_section=app_rom_section,
         )
         if config.userspace_test is not None:
             msim_conf_data += """
