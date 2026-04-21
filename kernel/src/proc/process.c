@@ -269,7 +269,7 @@ errno_t process_join(process_t* process, int* exit_status) {
     if (err != EOK) {
         interrupts_restore(sip);
         return err;
-    } 
+    }
     *exit_status = (int)(uintptr_t)return_value;
     list_remove(&process->process_l);
     if (process->image_start != 0 && !app_loaded_by_sim(process->image_start)) {
