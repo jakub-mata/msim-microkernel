@@ -147,7 +147,7 @@ static void* entry(void* data) {
     // The total size of the binary (including padding) is proc->binary_size.
     // So, the size of the actual code part is proc->binary_size - 0x4000.
     // Ensure we don't copy negative size if binary_size is less than 0x4000 (shouldn't happen for valid apps)
-    //size_t code_size = (proc->binary_size > 0x4000) ? (proc->binary_size - 0x4000) : 0;
+    // size_t code_size = (proc->binary_size > 0x4000) ? (proc->binary_size - 0x4000) : 0;
     copy_memory(0x4000, (proc->image_start + 0x4000), proc->binary_size - 0x4000);
     cpu_jump_to_userspace(USER_STACK_START + USER_STACK_PAGES * PAGE_SIZE, (uintptr_t)PROCESS_ENTRY_POINT);
     return NULL;
@@ -227,7 +227,6 @@ errno_t process_create(process_t** process_out, uintptr_t image_location, size_t
         interrupts_restore(sip);
         return err;
     }
-
 
     map_userspace(thread->as, process_memory_size);
     proc->user_thread = thread;
@@ -321,7 +320,7 @@ errno_t process_spawn(process_t** process, uint16_t ino) {
         interrupts_restore(sip);
         return err;
     }
-    
+
     err = process_create(process, (uintptr_t)image_buffer, image_size, PROCESS_MEMORY_SIZE);
     if (err != EOK) {
         kfree(image_buffer);

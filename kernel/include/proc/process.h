@@ -66,7 +66,7 @@ typedef struct {
     uintptr_t image_start;
     size_t binary_size; // Actual size of the binary loaded from disk (including padding)
     size_t total_vm_size; // Total virtual memory size allocated for the process
-    
+
     link_t process_l;
     pid_t pid;
 } process_t;
