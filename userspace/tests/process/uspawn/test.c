@@ -30,5 +30,7 @@ int main(void) {
     // value to avoid false failures due to OOM errors.
     utest_spin(10000);
 
+    utest_passed();
+
     return 0;
 }
