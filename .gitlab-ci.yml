@@ -35,6 +35,7 @@ stages:
   - M10
   - M11
   - M12
+  - M13
 
 # Check C style of the code
 check-cstyle:
@@ -329,4 +330,12 @@ base-m12:
   allow_failure: false
   script:
     - ./tools/ci.sh suites/m12-base.txt
+
+# M13: base-m13 (Base spawn and wait userspace tests (required))
+base-m13:
+  stage: M13
+  needs: []
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m13-base.txt
 

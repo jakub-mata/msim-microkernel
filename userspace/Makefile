@@ -89,6 +89,13 @@ ALL_BINARIES += init.bin
 ALL_RAW      += init.raw
 ALL_MAPS     += init.map
 ALL_DISASM   += init.disasm
+
+EXTRA_APPS   := $(notdir $(basename $(filter-out %/test.c,$(wildcard $(SRC_BASE)$(dir $(USERSPACE_TEST_SOURCES))*.c))))
+ALL_BINARIES += $(addsuffix .bin,$(EXTRA_APPS))
+ALL_RAW      += $(addsuffix .raw,$(EXTRA_APPS))
+ALL_MAPS     += $(addsuffix .map,$(EXTRA_APPS))
+ALL_DISASM   += $(addsuffix .disasm,$(EXTRA_APPS))
+ALL_DEPS     += $(addsuffix .dep,$(addprefix $(dir $(USERSPACE_TEST_SOURCES)),$(EXTRA_APPS)))
 endif
 
 LIB_DEPS = libc/libc.a
@@ -142,16 +149,18 @@ $(foreach app,$(APP_NAMES),$(eval $(call LINK_APP_template,$(app))))
 ifneq ($(USERSPACE_TEST_SOURCES),)
 init.raw: $(LINKER_SCRIPT) $(TEST_OBJECTS) $(LIB_DEPS)
 	$(LD) $(LDFLAGS) -T $(LINKER_SCRIPT) -Map init.map -o $@ $(TEST_OBJECTS) $(LDFLAGS_LIBS)
+
+define EXTRA_APP_LINK_template
+$(1).raw: $(LINKER_SCRIPT) $(dir $(USERSPACE_TEST_SOURCES))$(1).o $(LIB_DEPS)
+	$(LD) $(LDFLAGS) -T $(LINKER_SCRIPT) -Map $(1).map -o $$@ $(dir $(USERSPACE_TEST_SOURCES))$(1).o $(LDFLAGS_LIBS)
+endef
+$(foreach app,$(EXTRA_APPS),$(eval $(call EXTRA_APP_LINK_template,$(app))))
 endif
 
 ### Disk image
 
 ifneq ($(ALL_BINARIES)$(USERSPACE_TEST_SOURCES),)
-ifneq ($(USERSPACE_TEST_SOURCES),)
-disk.img: init.bin
-else
 disk.img: $(ALL_BINARIES)
-endif
 disk.img:
 	mkdir -p _disk_root
 	cp $^ _disk_root/

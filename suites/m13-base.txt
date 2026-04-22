@@ -1,0 +1,3 @@
+# Base spawn and wait userspace tests (required)
+userspace process/uspawn
+userspace process/wait
