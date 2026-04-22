@@ -9,3 +9,5 @@ compile_commands.json
 *.o
 *.raw
 *.img
+!kernel/tests/**/*.img
+!userspace/tests/**/*.img

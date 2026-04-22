@@ -22,3 +22,29 @@
 bool np_proc_info_get(np_proc_info_t* info) {
     return false;
 }
+
+/** Spawn a new process from an inode.
+ *
+ * Creates a new process by loading the specified executable file
+ * from a filesystem using its inode number.
+ *
+ * @param ino Inode number of an executable file
+ * @return Process ID on success
+ *         Negative error code on failure
+ */
+int process_spawn(uint16_t ino, pid_t* out_pid) {
+    return -1;
+}
+
+/** Wait for a process to finish.
+ *
+ * Waits for the specified process to terminate and returns its exit status.
+ * This will block until the process exits.
+ *
+ * @param pid Process ID returned by spawn()
+ * @return Exit status of the process on success
+ *         Negative error code on failure
+ */
+int process_wait(pid_t pid, int* exit_code) {
+    return -1;
+}
