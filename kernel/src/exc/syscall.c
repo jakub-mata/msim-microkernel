@@ -1,23 +1,29 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2019 Charles University
 
+#include "sys-fs-lookup.c"
+#include "sys-proc.c"
 #include <drivers/csr.h>
 #include <drivers/machine.h>
 #include <drivers/printer.h>
 #include <drivers/sv32.h>
 #include <drivers/timer.h>
 #include <exc.h>
+#include <fs/minix.h>
 #include <lib/print.h>
+#include <lib/string.h>
 #include <mm/as.h>
 #include <proc/thread.h>
-// #include <mm/heap-userspace.h>
-// #include <mm/heap-userspace.c>
+
 typedef enum {
     SYSCALL_EXIT,
     SYSCALL_PUTCHAR,
     SYSCALL_MALLOC,
     SYSCALL_FREE,
     SYSCALL_PROC_INFO,
+    SYSCALL_FS_LOOKUP,
+    SYSCALL_PROC_SPAWN,
+    SYSCALL_PROC_WAIT,
     SYSCALL_LAST
 } syscall_t;
 
@@ -26,6 +32,8 @@ typedef struct {
     size_t virt_mem_size;
     size_t total_ticks;
 } np_proc_info_t;
+
+static int sys_fs_lookup(const char* path);
 
 /** Handles a syscall.
  *
@@ -87,6 +95,18 @@ void handle_syscall(exc_context_t* exc_context) {
         exc_context->a0 = 0;
         break;
     }
+    case SYSCALL_FS_LOOKUP:
+        int ino = sys_fs_lookup((const char*)exc_context->a1);
+        exc_context->a0 = ino;
+        break;
+    case SYSCALL_PROC_SPAWN:
+        pid_t pid = sys_proc_spawn((uint16_t)exc_context->a1);
+        exc_context->a0 = pid;
+        break;
+    case SYSCALL_PROC_WAIT:
+        int exit_code = sys_proc_wait((pid_t)exc_context->a1);
+        exc_context->a0 = exit_code;
+        break;
     default:
         break;
     }

@@ -3,6 +3,7 @@
 
 #include <np/fs.h>
 #include <np/syscall.h>
+#include <stddef.h>
 
 /** Look up a file by path and return its inode number.
  *
@@ -13,5 +14,9 @@
  *         Negative error code on failure
  */
 int fs_lookup(const char* path, uint16_t* out_ino) {
-    return -1;
+    if (path == NULL || out_ino == NULL) {
+        return -1;
+    }
+
+    return (int)__SYSCALL1(SYSCALL_FS_LOOKUP, (unative_t)path);
 }

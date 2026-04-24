@@ -38,6 +38,14 @@ bool np_proc_info_get(np_proc_info_t* info) {
  *         Negative error code on failure
  */
 int process_spawn(uint16_t ino, pid_t* out_pid) {
+    if (out_pid == NULL) {
+        return -1;
+    }
+
+    *out_pid = (pid_t)__SYSCALL1(SYSCALL_PROC_SPAWN, (unative_t)ino);
+    if (*out_pid >= 0) {
+        return 0;
+    }
     return -1;
 }
 
@@ -51,5 +59,13 @@ int process_spawn(uint16_t ino, pid_t* out_pid) {
  *         Negative error code on failure
  */
 int process_wait(pid_t pid, int* exit_code) {
+    if (exit_code == NULL) {
+        return -1;
+    }
+
+    *exit_code = (int)__SYSCALL1(SYSCALL_PROC_WAIT, (unative_t)pid);
+    if (*exit_code >= 0) {
+        return 0;
+    }
     return -1;
 }

@@ -26,6 +26,9 @@ typedef enum {
     SYSCALL_MALLOC,
     SYSCALL_FREE,
     SYSCALL_PROC_INFO,
+    SYSCALL_FS_LOOKUP,
+    SYSCALL_PROC_SPAWN,
+    SYSCALL_PROC_WAIT,
     SYSCALL_LAST
 } syscall_t;
 
