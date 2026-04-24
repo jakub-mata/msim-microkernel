@@ -31,8 +31,10 @@ LDFLAGS = -G 0 -static -g -Llibc
 LIBC_SOURCES = \
 	src/entry.S \
 	src/exit.c \
+	src/fs.c \
 	src/heap.c \
 	src/main.c \
+	src/mm.c \
 	src/print.c \
 	src/proc.c \
 	src/runtime.c \
