@@ -320,7 +320,7 @@ errno_t minixfs_lookup(minixfs_t* fs, uint16_t dir_ino, const char* name,
  * Read the inode with the given number from disk into the provided structure.
  */
 errno_t minixfs_read_inode(minixfs_t* fs, uint16_t ino, minix_inode_t* inode) {
-    if (!bitmap_is_set(&fs->imap, ino - 1) || ino > MAX_INODES || ino == 0) {
+    if (ino == 0 || ino > MAX_INODES || !bitmap_is_set(&fs->imap, ino - 1)) {
         return ENOIND;
     }
     // Assuming our formatting
