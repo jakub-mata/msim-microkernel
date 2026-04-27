@@ -18,5 +18,10 @@ int fs_lookup(const char* path, uint16_t* out_ino) {
         return -1;
     }
 
-    return (int)__SYSCALL1(SYSCALL_FS_LOOKUP, (unative_t)path);
+    int ino = __SYSCALL1(SYSCALL_FS_LOOKUP, (unative_t)path);
+    if (ino <= 0) {
+        return -1;
+    }
+    *out_ino = (uint16_t)ino;
+    return 0;
 }

@@ -33,7 +33,6 @@ typedef struct {
     size_t total_ticks;
 } np_proc_info_t;
 
-static int sys_fs_lookup(const char* path);
 
 /** Handles a syscall.
  *
@@ -95,18 +94,23 @@ void handle_syscall(exc_context_t* exc_context) {
         exc_context->a0 = 0;
         break;
     }
-    case SYSCALL_FS_LOOKUP:
+    case SYSCALL_FS_LOOKUP: {
+        interrupts_restore(true);
         int ino = sys_fs_lookup((const char*)exc_context->a1);
+        interrupts_disable();
         exc_context->a0 = ino;
         break;
-    case SYSCALL_PROC_SPAWN:
+    }
+    case SYSCALL_PROC_SPAWN: {
         pid_t pid = sys_proc_spawn((uint16_t)exc_context->a1);
         exc_context->a0 = pid;
         break;
-    case SYSCALL_PROC_WAIT:
+    }
+    case SYSCALL_PROC_WAIT: {
         int exit_code = sys_proc_wait((pid_t)exc_context->a1);
         exc_context->a0 = exit_code;
         break;
+    }
     default:
         break;
     }
