@@ -4,6 +4,7 @@
 #include <drivers/csr.h>
 #include <drivers/disk.h>
 #include <errno.h>
+#include <exc.h>
 #include <lib/print.h>
 #include <mm/as.h>
 #include <proc/mutex.h>
@@ -113,8 +114,10 @@ static inline errno_t check_cmd_result(uint32_t status) {
 
 static errno_t perform_read_sector(disk_registers_t* registers, uint32_t sector, void* buffer) {
     prepare_for_intr(READ, sector, buffer);
+    bool sip = interrupts_disable();
     set_registers_read(registers, sector, buffer);
     wait_for_intr();
+    interrupts_restore(sip);
     return check_cmd_result(registers->status_command.status);
 }
 
