@@ -33,7 +33,6 @@ typedef struct {
     size_t total_ticks;
 } np_proc_info_t;
 
-
 /** Handles a syscall.
  *
  * The function receives a pointer to an exception context, which
