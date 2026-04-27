@@ -7,6 +7,7 @@
 #include <adt/list.h>
 #include <errno.h>
 #include <proc/context.h>
+#include <proc/sem.h>
 #include <types.h>
 
 /** Thread stack size.
@@ -46,6 +47,7 @@ struct thread {
     context_t context;
     link_t waiting_queue;
     link_t sem_queue;
+    sem_t finished_sem;
     thread_state_t state;
     as_t* as;
     void* retval;

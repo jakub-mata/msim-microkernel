@@ -78,6 +78,7 @@ static errno_t thread_structure_init(
     t->retval = NULL;
     t->is_joined = false;
     t->state = THREAD_STATE_READY;
+    sem_init(&t->finished_sem, 0);
     if (should_create_as) {
         t->as = as_create(as_size, 0);
         if (t->as == NULL) {
@@ -269,9 +270,9 @@ void thread_finish(void* retval) {
         panic("thread_finish called with no running thread");
     }
 
-    interrupts_disable();
     running_thread->retval = retval;
     running_thread->state = THREAD_STATE_FINISHED;
+    sem_post(&running_thread->finished_sem);
 
     scheduler_schedule_next();
     panic("scheduler_schedule_next returned in thread_finish");
@@ -355,6 +356,24 @@ inline static void write_back_return_value(thread_t* thread, void** retval) {
     *retval = thread->retval;
 }
 
+inline static void passive_wait(thread_t* thread) {
+    sem_wait(&thread->finished_sem);
+}
+
+/*
+inline static void busy_wait(thread_t* thread) {
+    while (thread->state != THREAD_STATE_FINISHED
+            && thread->state != THREAD_STATE_KILLED) {
+        thread_yield();
+    }
+}
+*/
+
+inline static void wait_on_thread(thread_t* thread) {
+    passive_wait(thread);
+    // OR busy_wait(thread);
+}
+
 /** Joins another thread (waits for it to terminate).
  *
  * Calling thread_join blocks until the thread we are joining
@@ -407,11 +426,7 @@ errno_t thread_join(thread_t* thread, void** retval) {
     thread->is_joined = true;
     interrupts_restore(sip);
 
-    /* Waiting...and removing already killed or finished */
-    while (thread->state != THREAD_STATE_FINISHED
-            && thread->state != THREAD_STATE_KILLED) {
-        thread_yield();
-    }
+    wait_on_thread(thread);
 
     errno_t err = thread->state == THREAD_STATE_KILLED
             ? EKILLED

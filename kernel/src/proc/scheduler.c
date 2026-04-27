@@ -66,13 +66,11 @@ void scheduler_schedule_next(void) {
             interrupts_restore(sip);
             return;
         }
-        csr_set(sie, CSR_SIE_SEIE);
         interrupts_restore(true);
         __asm__ volatile("wfi");
         interrupts_disable();
     }
     thread_t* next = list_container_of(list_pop(&thread_queue), thread_t, waiting_queue);
-
     timer_interrupt_after(KERNEL_SCHEDULER_QUANTUM);
     thread_switch_to(next);
     interrupts_restore(sip);
