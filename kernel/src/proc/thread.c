@@ -77,8 +77,8 @@ static errno_t thread_structure_init(
     t->data = data;
     t->retval = NULL;
     t->is_joined = false;
-    t->state = THREAD_STATE_READY;
     sem_init(&t->finished_sem, 0);
+    t->state = THREAD_STATE_READY;
     if (should_create_as) {
         t->as = as_create(as_size, 0);
         if (t->as == NULL) {
@@ -347,6 +347,7 @@ inline static void free_thread_resource(thread_t* thread) {
     if (thread->as->thread_owner_count == 0) {
         as_destroy(thread->as);
     }
+    sem_destroy(&thread->finished_sem);
     kfree(thread);
 }
 
@@ -356,22 +357,26 @@ inline static void write_back_return_value(thread_t* thread, void** retval) {
     *retval = thread->retval;
 }
 
+inline static void passive_wait(thread_t* thread) __attribute__((unused));
+inline static void busy_wait(thread_t* thread);
+
 inline static void passive_wait(thread_t* thread) {
     sem_wait(&thread->finished_sem);
 }
 
-/*
 inline static void busy_wait(thread_t* thread) {
     while (thread->state != THREAD_STATE_FINISHED
             && thread->state != THREAD_STATE_KILLED) {
         thread_yield();
     }
 }
-*/
 
 inline static void wait_on_thread(thread_t* thread) {
-    passive_wait(thread);
-    // OR busy_wait(thread);
+    // passive_wait(thread);
+    bool sip = interrupts_disable(); // Store previous sip
+    interrupts_restore(true); // Enable all interrupts (mainly for SEIE)
+    busy_wait(thread);
+    interrupts_restore(sip); // Restore original sip
 }
 
 /** Joins another thread (waits for it to terminate).
