@@ -6,6 +6,7 @@
 #include <drivers/disk.h>
 #include <drivers/machine.h>
 #include <fs/minix.h>
+#include <ipc/mqueue.c>
 #include <ktest.h>
 #include <lib/print.h>
 #include <main.h>
@@ -74,6 +75,7 @@ void kernel_main(void) {
     process_init();
     disk_init();
     minixfs_init(disk_get_current());
+    mqueue_init();
 
     thread_t* main_thread;
     errno_t err = thread_create_new_as(&main_thread, init_thread, NULL, 0, "[INIT]", 0);
