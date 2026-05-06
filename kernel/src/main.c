@@ -6,7 +6,7 @@
 #include <drivers/disk.h>
 #include <drivers/machine.h>
 #include <fs/minix.h>
-#include <ipc/mqueue.c>
+#include <ipc/mqueue.h>
 #include <ktest.h>
 #include <lib/print.h>
 #include <main.h>
