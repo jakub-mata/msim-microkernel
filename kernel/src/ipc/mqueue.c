@@ -48,6 +48,9 @@ static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size) {
     return NULL;
   }
   mq_init(q, max_msgs);
+  q->name = name;
+  q->max_msgs = max_msgs;
+  q->msg_size = max_size;
   return q;
 }
 
@@ -94,19 +97,23 @@ errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
   if (invalid_send_parameters(name, msg, size)) {
     return EINVAL;
   }
-  if (strlen(msg) != size) {
+  if (strlen(msg) > size) {
+    dprintk("Msg size does not match!\n\tActual: %d\n\tProclaimed: %d\n", strlen(msg), size);
     return EINVAL;
   }
+  dprintk("Trying to send a message...\n");
   mqueue_t* q = mq_container_find(&mq_container, name);
   if (q == NULL) {
+    dprintk("No such queue found: %x\n", name);
     return EINVAL;
   }
   if (size > q->msg_size) {
+    dprintk("Msg size greater than max msg size!\n\tMax: %d\n\tGot: %d\n", q->msg_size, size);
     return EINVAL;
   }
 
   mutex_lock(&q->buffer_lock);
-  errno_t err = bcb_append(&q->msg_buffer, msg);
+  errno_t err = bcb_append(&q->msg_buffer, msg, size);
   mutex_unlock(&q->buffer_lock);
   return err;
 }
@@ -124,6 +131,7 @@ errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
   if (invalid_recv_parameters(name, buf, size)) {
     return EINVAL;
   }
+  dprintk("Trying to receive a message...\n");
   mqueue_t* q = mq_container_find(&mq_container, name);
   if (q == NULL) {
     return EINVAL;
@@ -134,12 +142,7 @@ errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
     return EBUSY;
   }
   *size = q->msg_size;
-  char* content;
-  errno_t err = bcb_pop(&q->msg_buffer, &content);
-  if (err != EOK) {
-    return err;
-  }
-  memcpy(buf, content, *size);
+  errno_t err = bcb_pop(&q->msg_buffer, *size, buf);
   mutex_unlock(&q->buffer_lock);
   return err;
 }
