@@ -20,6 +20,7 @@ typedef struct {
     link_t link;
 
     bcb_t msg_buffer;
+    mutex_t buffer_lock;
 } mqueue_t;
 
 void mqueue_init(void);

@@ -34,7 +34,7 @@ bool bcb_is_empty(bcb_t* bcb) {
   return bcb->size == 0;
 }
 
-errno_t bcb_append(bcb_t* bcb, char* content, size_t size) {
+errno_t bcb_append(bcb_t* bcb, const char* content, size_t size) {
   panic_if(bcb == NULL || content == NULL, "BCB or content null");
   if (bcb->size >= bcb->capacity) {
     return EBUSY;
@@ -51,16 +51,17 @@ errno_t bcb_append(bcb_t* bcb, char* content, size_t size) {
   return EOK;
 }
 
-char* bcb_pop(bcb_t* bcb) {
+errno_t bcb_pop(bcb_t* bcb, size_t size, void* buffer) {
   if (bcb_is_empty(bcb)) {
-    return NULL;
+    return EINVAL;
   }
   int pop_idx = bcb->head;
   char* content = bcb->buffer[pop_idx];
-  
+  memcpy(buffer, content, size);
+  kfree(content);
   move_head(bcb);
   (bcb->size)--;
-  return content; // BCB LOSING OWNERSHIP OF CONTENT
+  return EOK;
 }
 
 inline static void return_content(bcb_t* bcb) {
