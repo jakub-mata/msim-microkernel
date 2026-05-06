@@ -106,7 +106,7 @@ errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
   }
 
   mutex_lock(&q->buffer_lock);
-  errno_t err = bcb_append(&q->msg_buffer, msg, size);
+  errno_t err = bcb_append(&q->msg_buffer, msg);
   mutex_unlock(&q->buffer_lock);
   return err;
 }
@@ -134,7 +134,12 @@ errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
     return EBUSY;
   }
   *size = q->msg_size;
-  errno_t err = bcb_pop(&q->msg_buffer, *size, buf);
+  char* content;
+  errno_t err = bcb_pop(&q->msg_buffer, &content);
+  if (err != EOK) {
+    return err;
+  }
+  memcpy(buf, content, *size);
   mutex_unlock(&q->buffer_lock);
   return err;
 }

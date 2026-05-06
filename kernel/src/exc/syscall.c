@@ -10,6 +10,7 @@
 #include <drivers/timer.h>
 #include <exc.h>
 #include <fs/minix.h>
+#include <ipc/mqueue.h>
 #include <lib/print.h>
 #include <lib/string.h>
 #include <mm/as.h>
@@ -24,6 +25,11 @@ typedef enum {
     SYSCALL_FS_LOOKUP,
     SYSCALL_PROC_SPAWN,
     SYSCALL_PROC_WAIT,
+    SYSCALL_MQ_CREATE,
+    SYSCALL_MQ_SEND,
+    SYSCALL_MQ_RECV,
+    SYSCALL_MQ_RECV_BLOCK,
+    SYSCALL_MQ_DESTROY,
     SYSCALL_LAST
 } syscall_t;
 
@@ -107,6 +113,44 @@ void handle_syscall(exc_context_t* exc_context) {
     }
     case SYSCALL_PROC_WAIT: {
         int exit_code = sys_proc_wait((pid_t)exc_context->a1);
+        exc_context->a0 = exit_code;
+        break;
+    }
+    case SYSCALL_MQ_CREATE: {
+        fourcc_t name = (fourcc_t)exc_context->a1;
+        size_t max_msgs = (size_t)exc_context->a2;
+        size_t msg_size = (size_t)exc_context->a3;
+        int exit_code = mq_lookup_or_create(name, max_msgs, msg_size);
+        exc_context->a0 = exit_code;
+        break;
+    }
+    case SYSCALL_MQ_SEND: {
+        fourcc_t name = (fourcc_t)exc_context->a1;
+        const void*  max_msgs = (const void*)exc_context->a2;
+        size_t msg_size = (size_t)exc_context->a3;
+        int exit_code = mq_send(name, max_msgs, msg_size);
+        exc_context->a0 = exit_code;
+        break;
+    }
+    case SYSCALL_MQ_RECV: {
+        fourcc_t name = (fourcc_t)exc_context->a1;
+        void* max_msgs = (void*)exc_context->a2;
+        size_t* msg_size = (size_t*)exc_context->a3;
+        int exit_code = mq_recv(name, max_msgs, msg_size);
+        exc_context->a0 = exit_code;
+        break;
+    }
+    case SYSCALL_MQ_RECV_BLOCK: {
+        fourcc_t name = (fourcc_t)exc_context->a1;
+        void* max_msgs = (void*)exc_context->a2;
+        size_t* msg_size = (size_t*)exc_context->a3;
+        int exit_code = mq_recv_blocking(name, max_msgs, msg_size);
+        exc_context->a0 = exit_code;
+        break;
+    }
+    case SYSCALL_MQ_DESTROY: {
+        fourcc_t name = (fourcc_t)exc_context->a1;
+        int exit_code = mq_destroy(name);
         exc_context->a0 = exit_code;
         break;
     }

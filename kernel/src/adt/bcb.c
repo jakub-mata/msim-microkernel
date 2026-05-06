@@ -34,31 +34,26 @@ bool bcb_is_empty(bcb_t* bcb) {
   return bcb->size == 0;
 }
 
-errno_t bcb_append(bcb_t* bcb, const char* content, size_t size) {
+errno_t bcb_append(bcb_t* bcb, const char* content) {
   panic_if(bcb == NULL || content == NULL, "BCB or content null");
   if (bcb->size >= bcb->capacity) {
     return EBUSY;
   }
 
   int append_idx = bcb_idx_nth(bcb, bcb->size);
-  bcb->buffer[append_idx] = kmalloc(size);
-  if (bcb->buffer[append_idx] == NULL) {
-    return ENOMEM;
-  }
+  bcb->buffer[append_idx] = (char*)content;
 
-  memcpy(bcb->buffer[append_idx], content, size);
   (bcb->size)++;
   return EOK;
 }
 
-errno_t bcb_pop(bcb_t* bcb, size_t size, void* buffer) {
+errno_t bcb_pop(bcb_t* bcb, char** buffer) {
   if (bcb_is_empty(bcb)) {
     return EINVAL;
   }
   int pop_idx = bcb->head;
   char* content = bcb->buffer[pop_idx];
-  memcpy(buffer, content, size);
-  kfree(content);
+  *buffer = content;
   move_head(bcb);
   (bcb->size)--;
   return EOK;
