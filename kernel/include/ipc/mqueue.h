@@ -4,6 +4,7 @@
 #ifndef _IPC_MQUEUE_H
 #define _IPC_MQUEUE_H
 
+#include <adt/bcb.h>
 #include <adt/list.h>
 #include <errno.h>
 #include <lib/fourcc.h>
@@ -18,7 +19,7 @@ typedef struct {
 
     link_t link;
 
-    //... additional fields
+    bcb_t msg_buffer;
 } mqueue_t;
 
 void mqueue_init(void);

@@ -10,12 +10,9 @@
 #include <proc/mutex.h>
 #include <types.h>
 
-#define MQ_CONTAINER_CAPACITY_DEFAULT 4
-#define MQ_GROWTH_FACTOR 2
-
 static list_t mq_container;
 
-static void mq_init(mqueue_t* q);
+static void mq_init(mqueue_t* q, size_t capacity);
 static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size);
 
 /** Initialize message queues
@@ -31,10 +28,11 @@ inline static bool invalid_queue_parameters(fourcc_t name, size_t max_msgs, size
 }
 
 
-static void mq_init(mqueue_t* q) {
+static void mq_init(mqueue_t* q, size_t capacity) {
   q->name = 0;
   q->max_msgs = 0;
   q->msg_size = 0;
+  bcb_init(&q->msg_buffer, (int)capacity);
   link_init(&q->link);
 }
 
@@ -43,7 +41,7 @@ static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size) {
   if (q == NULL) {
     return NULL;
   }
-  mq_init(q);
+  mq_init(q, max_msgs);
   return q;
 }
 
@@ -87,7 +85,7 @@ errno_t mq_lookup_or_create(fourcc_t name, size_t max_msgs, size_t msg_size) {
  * @retval EBUSY  Queue is full.
  */
 errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
-    return ENOIMPL;
+
 }
 
 /** Receive a message from a queue (non-blocking).
@@ -129,6 +127,7 @@ errno_t mq_destroy(fourcc_t name) {
     return EINVAL;
   }
   mq_container_remove(q);
+  bcb_destroy(&q->msg_buffer);
   kfree(q);
   return EOK;
 }

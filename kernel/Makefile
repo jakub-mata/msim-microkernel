@@ -37,6 +37,7 @@ DEPEND_PREV = Makefile.depend.prev
 
 KERNEL_SOURCES = \
 	src/adt/bitmap.c \
+	src/adt/bcb.c \
 	src/main.c \
 	src/head.S \
 	src/debug/code.c \
