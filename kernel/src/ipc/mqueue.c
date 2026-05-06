@@ -1,13 +1,50 @@
 // SPDX-License-Identifier: Apache-2.0
 // Copyright 2026 Charles University
 
+#include <adt/list.h>
+#include <ipc/mq-container.h>
 #include <ipc/mqueue.h>
+#include <lib/fourcc.h>
+#include <lib/string.h>
+#include <mm/heap.h>
+#include <proc/mutex.h>
+#include <types.h>
+
+#define MQ_CONTAINER_CAPACITY_DEFAULT 4
+#define MQ_GROWTH_FACTOR 2
+
+static list_t mq_container;
+
+static void mq_init(mqueue_t* q);
+static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size);
 
 /** Initialize message queues
  *
  * This function should be called once during kernel initialization.
  */
 void mqueue_init(void) {
+  mq_container_init(&mq_container);
+}
+
+inline static bool invalid_queue_parameters(fourcc_t name, size_t max_msgs, size_t msg_size) {
+  return name == 0 || max_msgs == 0 || msg_size == 0;
+}
+
+
+static void mq_init(mqueue_t* q) {
+  q->name = 0;
+  q->max_msgs = 0;
+  q->msg_size = 0;
+  link_init(&q->link);
+}
+
+static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size) {
+  mqueue_t* q = (mqueue_t*) kmalloc(sizeof(mqueue_t));
+  if (q == NULL) {
+    return NULL;
+  }
+  mq_init(q);
+  return q;
 }
 
 /** Create or open a named message queue.
@@ -25,7 +62,19 @@ void mqueue_init(void) {
  * @retval ENOMEM Allocation failed.
  */
 errno_t mq_lookup_or_create(fourcc_t name, size_t max_msgs, size_t msg_size) {
-    return ENOIMPL;
+  if (invalid_queue_parameters(name, max_msgs, msg_size)) {
+    return EINVAL;
+  }
+  if (mq_container_find(&mq_container, name) != NULL) {
+    return EOK;
+  }
+
+  mqueue_t* new_q = mq_create(name, max_msgs, msg_size);
+  if (new_q == NULL) {
+    return ENOMEM;
+  }
+  mq_container_append(&mq_container, new_q);
+  return EOK;
 }
 
 /** Send a message to a queue (non-blocking).
@@ -75,5 +124,11 @@ errno_t mq_recv_blocking(fourcc_t name, void* buf, size_t* size) {
  * @retval EINVAL Queue not found
  */
 errno_t mq_destroy(fourcc_t name) {
-    return ENOIMPL;
+  mqueue_t* q = mq_container_find(&mq_container, name);
+  if (q == NULL) {
+    return EINVAL;
+  }
+  mq_container_remove(q);
+  kfree(q);
+  return EOK;
 }

@@ -45,6 +45,7 @@ KERNEL_SOURCES = \
 	src/fs/minix.c \
 	src/fs/minix-persist.c \
 	src/ipc/mqueue.c \
+	src/ipc/mq-container.c \
 	src/exc/exc.c \
 	src/exc/handlers.S \
 	src/exc/syscall.c \
