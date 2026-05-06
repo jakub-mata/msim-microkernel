@@ -161,7 +161,6 @@ endif
 
 ifneq ($(ALL_BINARIES)$(USERSPACE_TEST_SOURCES),)
 disk.img: $(ALL_BINARIES)
-disk.img:
 	mkdir -p _disk_root
 	cp $^ _disk_root/
 	python3 $(SRC_BASE)../tools/mkminixfs.py _disk_root $@
