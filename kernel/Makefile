@@ -44,6 +44,7 @@ KERNEL_SOURCES = \
 	src/drivers/disk.c \
 	src/fs/minix.c \
 	src/fs/minix-persist.c \
+	src/ipc/mqueue.c \
 	src/exc/exc.c \
 	src/exc/handlers.S \
 	src/exc/syscall.c \

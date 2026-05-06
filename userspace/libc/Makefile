@@ -35,6 +35,7 @@ LIBC_SOURCES = \
 	src/heap.c \
 	src/main.c \
 	src/mm.c \
+	src/mqueue.c \
 	src/print.c \
 	src/proc.c \
 	src/runtime.c \

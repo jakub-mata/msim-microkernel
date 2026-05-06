@@ -65,7 +65,7 @@ static inline unative_t __syscall(syscall_t id, unative_t p1, unative_t p2, unat
              * This is actually a function call though C compiler may
              * not realize that.
              */
-            : "ra");
+            : "ra", "memory");
 
     return reg_a0;
 }

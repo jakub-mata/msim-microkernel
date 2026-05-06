@@ -1,0 +1,2 @@
+# Base IPC tests (required)
+userspace ipc/mq_nb
