@@ -11,7 +11,9 @@ void mq_container_init(list_t* container){
 mqueue_t* mq_container_find(list_t* container, fourcc_t name) {
   mutex_lock(&mq_container_lock);
   list_foreach(*container, mqueue_t, link, q) {
+    dprintk("Found q: %d\n", q->name);
     if (q->name == name) {
+      mutex_unlock(&mq_container_lock);
       return q;
     }
   }
