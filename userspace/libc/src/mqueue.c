@@ -72,5 +72,5 @@ int mq_recv_blocking(fourcc_t name, void* msg, size_t* size) {
  * @return 0 on success, error code on failure.
  */
 int mq_destroy(fourcc_t name) {
-  return __SYSCALL1(SYSCALL_MQ_RECV, name);
+  return __SYSCALL1(SYSCALL_MQ_DESTROY, name);
 }
