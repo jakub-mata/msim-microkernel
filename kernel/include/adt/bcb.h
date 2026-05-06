@@ -6,11 +6,11 @@
 #include <types.h>
 
 typedef struct bounded_circular_buffer {
-  int size;
-  int capacity;
-  int head;
-  char** buffer;
-  mutex_t lock;
+    int size;
+    int capacity;
+    int head;
+    char** buffer;
+    mutex_t lock;
 } bcb_t;
 
 errno_t bcb_init(bcb_t* bcb, int capacity);

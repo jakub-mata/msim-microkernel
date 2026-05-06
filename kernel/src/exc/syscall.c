@@ -126,7 +126,7 @@ void handle_syscall(exc_context_t* exc_context) {
     }
     case SYSCALL_MQ_SEND: {
         fourcc_t name = (fourcc_t)exc_context->a1;
-        const void*  max_msgs = (const void*)exc_context->a2;
+        const void* max_msgs = (const void*)exc_context->a2;
         size_t msg_size = (size_t)exc_context->a3;
         int exit_code = mq_send(name, max_msgs, msg_size);
         exc_context->a0 = exit_code;

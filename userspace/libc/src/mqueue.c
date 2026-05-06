@@ -46,7 +46,7 @@ int mq_send(fourcc_t name, const void* msg, int size) {
  * @return 0 on success, error code on failure.
  */
 int mq_recv(fourcc_t name, void* msg, size_t* size) {
-  return __SYSCALL3(SYSCALL_MQ_RECV, name, (unative_t)msg, (unative_t)size);
+    return __SYSCALL3(SYSCALL_MQ_RECV, name, (unative_t)msg, (unative_t)size);
 }
 
 /** Receive a message from a queue, blocking while the queue is empty.
@@ -60,7 +60,7 @@ int mq_recv(fourcc_t name, void* msg, size_t* size) {
  * @return 0 on success, error code on failure.
  */
 int mq_recv_blocking(fourcc_t name, void* msg, size_t* size) {
-  return __SYSCALL3(SYSCALL_MQ_RECV_BLOCK, name, (unative_t)msg, (unative_t)size);
+    return __SYSCALL3(SYSCALL_MQ_RECV_BLOCK, name, (unative_t)msg, (unative_t)size);
 }
 
 /** Destroy a message queue.
@@ -72,5 +72,5 @@ int mq_recv_blocking(fourcc_t name, void* msg, size_t* size) {
  * @return 0 on success, error code on failure.
  */
 int mq_destroy(fourcc_t name) {
-  return __SYSCALL1(SYSCALL_MQ_DESTROY, name);
+    return __SYSCALL1(SYSCALL_MQ_DESTROY, name);
 }

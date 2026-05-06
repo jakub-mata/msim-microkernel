@@ -20,38 +20,38 @@ static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size);
  * This function should be called once during kernel initialization.
  */
 void mqueue_init(void) {
-  mq_container_init(&mq_container);
+    mq_container_init(&mq_container);
 }
 
 inline static bool invalid_queue_parameters(fourcc_t name, size_t max_msgs, size_t msg_size) {
-  return name == 0 || max_msgs == 0 || msg_size == 0;
+    return name == 0 || max_msgs == 0 || msg_size == 0;
 }
 inline static bool invalid_send_parameters(fourcc_t name, const char* msg, size_t size) {
-  return name == 0 || msg == NULL || size == 0;
+    return name == 0 || msg == NULL || size == 0;
 }
 inline static bool invalid_recv_parameters(fourcc_t name, void* buf, size_t* size) {
-  return name == 0 || buf == NULL || size == NULL;
+    return name == 0 || buf == NULL || size == NULL;
 }
 
 static void mq_init(mqueue_t* q, size_t capacity) {
-  q->name = 0;
-  q->max_msgs = 0;
-  q->msg_size = 0;
-  bcb_init(&q->msg_buffer, (int)capacity);
-  mutex_init(&q->buffer_lock);
-  link_init(&q->link);
+    q->name = 0;
+    q->max_msgs = 0;
+    q->msg_size = 0;
+    bcb_init(&q->msg_buffer, (int)capacity);
+    mutex_init(&q->buffer_lock);
+    link_init(&q->link);
 }
 
 static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size) {
-  mqueue_t* q = (mqueue_t*) kmalloc(sizeof(mqueue_t));
-  if (q == NULL) {
-    return NULL;
-  }
-  mq_init(q, max_msgs);
-  q->name = name;
-  q->max_msgs = max_msgs;
-  q->msg_size = max_size;
-  return q;
+    mqueue_t* q = (mqueue_t*)kmalloc(sizeof(mqueue_t));
+    if (q == NULL) {
+        return NULL;
+    }
+    mq_init(q, max_msgs);
+    q->name = name;
+    q->max_msgs = max_msgs;
+    q->msg_size = max_size;
+    return q;
 }
 
 /** Create or open a named message queue.
@@ -69,19 +69,19 @@ static mqueue_t* mq_create(fourcc_t name, size_t max_msgs, size_t max_size) {
  * @retval ENOMEM Allocation failed.
  */
 errno_t mq_lookup_or_create(fourcc_t name, size_t max_msgs, size_t msg_size) {
-  if (invalid_queue_parameters(name, max_msgs, msg_size)) {
-    return EINVAL;
-  }
-  if (mq_container_find(&mq_container, name) != NULL) {
-    return EOK;
-  }
+    if (invalid_queue_parameters(name, max_msgs, msg_size)) {
+        return EINVAL;
+    }
+    if (mq_container_find(&mq_container, name) != NULL) {
+        return EOK;
+    }
 
-  mqueue_t* new_q = mq_create(name, max_msgs, msg_size);
-  if (new_q == NULL) {
-    return ENOMEM;
-  }
-  mq_container_append(&mq_container, new_q);
-  return EOK;
+    mqueue_t* new_q = mq_create(name, max_msgs, msg_size);
+    if (new_q == NULL) {
+        return ENOMEM;
+    }
+    mq_container_append(&mq_container, new_q);
+    return EOK;
 }
 
 /** Send a message to a queue (non-blocking).
@@ -94,28 +94,28 @@ errno_t mq_lookup_or_create(fourcc_t name, size_t max_msgs, size_t msg_size) {
  * @retval EBUSY  Queue is full.
  */
 errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
-  if (invalid_send_parameters(name, msg, size)) {
-    return EINVAL;
-  }
-  if (strlen(msg) > size) {
-    dprintk("Msg size does not match!\n\tActual: %d\n\tProclaimed: %d\n", strlen(msg), size);
-    return EINVAL;
-  }
-  dprintk("Trying to send a message...\n");
-  mqueue_t* q = mq_container_find(&mq_container, name);
-  if (q == NULL) {
-    dprintk("No such queue found: %x\n", name);
-    return EINVAL;
-  }
-  if (size > q->msg_size) {
-    dprintk("Msg size greater than max msg size!\n\tMax: %d\n\tGot: %d\n", q->msg_size, size);
-    return EINVAL;
-  }
+    if (invalid_send_parameters(name, msg, size)) {
+        return EINVAL;
+    }
+    if (strlen(msg) > size) {
+        dprintk("Msg size does not match!\n\tActual: %d\n\tProclaimed: %d\n", strlen(msg), size);
+        return EINVAL;
+    }
+    dprintk("Trying to send a message...\n");
+    mqueue_t* q = mq_container_find(&mq_container, name);
+    if (q == NULL) {
+        dprintk("No such queue found: %x\n", name);
+        return EINVAL;
+    }
+    if (size > q->msg_size) {
+        dprintk("Msg size greater than max msg size!\n\tMax: %d\n\tGot: %d\n", q->msg_size, size);
+        return EINVAL;
+    }
 
-  mutex_lock(&q->buffer_lock);
-  errno_t err = bcb_append(&q->msg_buffer, msg, size);
-  mutex_unlock(&q->buffer_lock);
-  return err;
+    mutex_lock(&q->buffer_lock);
+    errno_t err = bcb_append(&q->msg_buffer, msg, size);
+    mutex_unlock(&q->buffer_lock);
+    return err;
 }
 
 /** Receive a message from a queue (non-blocking).
@@ -128,24 +128,24 @@ errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
  * @retval EBUSY  Queue is empty.
  */
 errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
-  if (invalid_recv_parameters(name, buf, size)) {
-    return EINVAL;
-  }
-  dprintk("Trying to receive a message...\n");
-  mqueue_t* q = mq_container_find(&mq_container, name);
-  if (q == NULL) {
-    return EINVAL;
-  }
+    if (invalid_recv_parameters(name, buf, size)) {
+        return EINVAL;
+    }
+    dprintk("Trying to receive a message...\n");
+    mqueue_t* q = mq_container_find(&mq_container, name);
+    if (q == NULL) {
+        return EINVAL;
+    }
 
-  mutex_lock(&q->buffer_lock);
-  if (bcb_is_empty(&q->msg_buffer)) {
+    mutex_lock(&q->buffer_lock);
+    if (bcb_is_empty(&q->msg_buffer)) {
+        mutex_unlock(&q->buffer_lock);
+        return EBUSY;
+    }
+    *size = q->msg_size;
+    errno_t err = bcb_pop(&q->msg_buffer, *size, buf);
     mutex_unlock(&q->buffer_lock);
-    return EBUSY;
-  }
-  *size = q->msg_size;
-  errno_t err = bcb_pop(&q->msg_buffer, *size, buf);
-  mutex_unlock(&q->buffer_lock);
-  return err;
+    return err;
 }
 
 /** Receive a message from a queue, blocking while the queue is empty.
@@ -169,13 +169,13 @@ errno_t mq_recv_blocking(fourcc_t name, void* buf, size_t* size) {
  * @retval EINVAL Queue not found
  */
 errno_t mq_destroy(fourcc_t name) {
-  mqueue_t* q = mq_container_find(&mq_container, name);
-  if (q == NULL) {
-    return EINVAL;
-  }
-  mq_container_remove(q);
-  bcb_destroy(&q->msg_buffer);
-  mutex_destroy(&q->buffer_lock);
-  kfree(q);
-  return EOK;
+    mqueue_t* q = mq_container_find(&mq_container, name);
+    if (q == NULL) {
+        return EINVAL;
+    }
+    mq_container_remove(q);
+    bcb_destroy(&q->msg_buffer);
+    mutex_destroy(&q->buffer_lock);
+    kfree(q);
+    return EOK;
 }
