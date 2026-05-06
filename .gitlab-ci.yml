@@ -36,6 +36,7 @@ stages:
   - M11
   - M12
   - M13
+  - M14
 
 # Check C style of the code
 check-cstyle:
@@ -338,4 +339,20 @@ base-m13:
   allow_failure: false
   script:
     - ./tools/ci.sh suites/m13-base.txt
+
+# M14: base-m14 (Base IPC tests (required))
+base-m14:
+  stage: M14
+  needs: []
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m14-base.txt
+
+# M14: ext-m14 (Blocking queue (optional))
+ext-m14:
+  stage: M14
+  needs: [base-m14]
+  allow_failure: false
+  script:
+    - ./tools/ci.sh suites/m14-ext.txt
 

@@ -43,6 +43,7 @@ KERNEL_SOURCES = \
 	src/debug/padding.c \
 	src/drivers/disk.c \
 	src/fs/minix.c \
+	src/ipc/mqueue.c \
 	src/exc/exc.c \
 	src/exc/handlers.S \
 	src/exc/syscall.c \
