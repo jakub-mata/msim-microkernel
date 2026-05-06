@@ -139,6 +139,7 @@ errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
 
   mutex_lock(&q->buffer_lock);
   if (bcb_is_empty(&q->msg_buffer)) {
+    mutex_unlock(&q->buffer_lock);
     return EBUSY;
   }
   *size = q->msg_size;
