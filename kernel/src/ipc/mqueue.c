@@ -39,6 +39,7 @@ static void mq_init(mqueue_t* q, size_t capacity) {
     q->msg_size = 0;
     bcb_init(&q->msg_buffer, (int)capacity);
     mutex_init(&q->buffer_lock);
+    sem_init(&q->payload, 0);
     link_init(&q->link);
 }
 
@@ -98,8 +99,7 @@ errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
         return EINVAL;
     }
     if (strlen(msg) > size) {
-        dprintk("Msg size does not match!\n\tActual: %d\n\tProclaimed: %d\n", strlen(msg), size);
-        return EINVAL;
+        dprintk("Warning: msg size does not match!\n\tActual: %d\n\tProclaimed: %d\n", strlen(msg), size);
     }
     dprintk("Trying to send a message...\n");
     mqueue_t* q = mq_container_find(&mq_container, name);
@@ -114,6 +114,9 @@ errno_t mq_send(fourcc_t name, const void* msg, size_t size) {
 
     mutex_lock(&q->buffer_lock);
     errno_t err = bcb_append(&q->msg_buffer, msg, size);
+    if (err == EOK) {
+        sem_post(&q->payload);
+    }
     mutex_unlock(&q->buffer_lock);
     return err;
 }
@@ -142,6 +145,7 @@ errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
         mutex_unlock(&q->buffer_lock);
         return EBUSY;
     }
+    sem_wait(&q->payload); // Non-blocking as the buffer is not empty
     *size = q->msg_size;
     errno_t err = bcb_pop(&q->msg_buffer, *size, buf);
     mutex_unlock(&q->buffer_lock);
@@ -158,7 +162,26 @@ errno_t mq_recv(fourcc_t name, void* buf, size_t* size) {
  * @retval EINVAL Queue not found or invalid output pointer.
  */
 errno_t mq_recv_blocking(fourcc_t name, void* buf, size_t* size) {
-    return ENOIMPL;
+    if (invalid_recv_parameters(name, buf, size)) {
+        return EINVAL;
+    }
+    dprintk("Trying to receive (blocking) a message...\n");
+    mqueue_t* q = mq_container_find(&mq_container, name);
+    if (q == NULL) {
+        return EINVAL;
+    }
+
+    sem_wait(&q->payload);
+    mutex_lock(&q->buffer_lock);
+    panic_if(bcb_is_empty(&q->msg_buffer), "Empty buffer after producer signal");
+    *size = q->msg_size;
+    errno_t err = bcb_pop(&q->msg_buffer, *size, buf);
+    if (err != EOK) {
+        dprintk("Failed bcb pop. Signaling back...");
+        sem_post(&q->payload);
+    }
+    mutex_unlock(&q->buffer_lock);
+    return err;
 }
 
 /** Destroy a message queue.

@@ -8,6 +8,7 @@
 #include <adt/list.h>
 #include <errno.h>
 #include <lib/fourcc.h>
+#include <proc/sem.h>
 #include <types.h>
 
 #define MAX_QUEUES 16
@@ -21,6 +22,7 @@ typedef struct {
 
     bcb_t msg_buffer;
     mutex_t buffer_lock;
+    sem_t payload;
 } mqueue_t;
 
 void mqueue_init(void);
